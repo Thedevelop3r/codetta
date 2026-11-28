@@ -233,6 +233,16 @@ def test_playlists(client):
     assert j(client, "getPlaylist", pw, id=pl["id"])["error"]["code"] == 70
 
 
+def test_a_huge_playlist_number_is_no_such_playlist(client):
+    """Bigger than SQLite can store: "not found", never a server error."""
+    pw = turn_on(client)
+    huge = "9" * 25
+    for method, key in (("getPlaylist", "id"), ("deletePlaylist", "id"), ("updatePlaylist", "playlistId"), ("createPlaylist", "playlistId")):
+        r = client.get(f"/rest/{method}", params={"u": "owner", "p": pw, "f": "json", key: huge})
+        assert r.status_code == 200 and r.json()["subsonic-response"]["status"] == "failed", (method, r.text)
+    assert client.get("/api/yours", params={"view": "playlist", "id": huge}).status_code in (404, 422)
+
+
 def test_play_queue_and_bookmarks(client):
     pw = turn_on(client)
     _, _, songs = first_song_ids(client, pw)

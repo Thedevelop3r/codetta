@@ -1693,6 +1693,7 @@
   "That isn't one of the recently deleted items": "Eso no está entre lo eliminado recientemente",
   "That issue is gone (fixed already?)": "Ese problema ya no está (¿ya se arregló?)",
   "That item isn't in Recently deleted any more": "Eso ya no está en Eliminado recientemente",
+  "That name is too long: a file or folder name can be at most 255 bytes": "Ese nombre es demasiado largo: el nombre de un archivo o carpeta puede tener como máximo 255 bytes",
   "That number doesn't match, so nothing was deleted.": "Ese número no coincide, así que no se eliminó nada.",
   "That password is too long": "Esa contraseña es demasiado larga",
   "That pattern doesn't work: {exc}": "Ese patrón no funciona: {exc}",

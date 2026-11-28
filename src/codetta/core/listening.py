@@ -165,6 +165,8 @@ class Listening:
             return [self._playlist(r) for r in rows]
 
     def playlist(self, pid: int) -> Playlist | None:
+        if not 0 < pid < 2**63:  # past what SQLite can store: no such playlist (a music app sent a huge number)
+            return None
         with self._lock:
             row = self.db.execute("SELECT id, name, comment, public, created, changed FROM playlists WHERE id = ?", (pid,)).fetchone()
             return self._playlist(row) if row else None
@@ -212,6 +214,8 @@ class Listening:
             return True
 
     def delete_playlist(self, pid: int) -> bool:
+        if self.playlist(pid) is None:
+            return False
         with self._lock:
             gone = self.db.execute("DELETE FROM playlists WHERE id = ?", (pid,)).rowcount
             self.db.execute("DELETE FROM playlist_entries WHERE playlist = ?", (pid,))

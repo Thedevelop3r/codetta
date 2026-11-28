@@ -84,6 +84,15 @@ def test_paths_outside_the_library_are_refused(setup):
     assert c.post("/api/files/move", json={"paths": ["Artist"], "to": "@deleted"}).status_code == 404
 
 
+def test_a_name_longer_than_any_disk_allows_is_explained(setup):
+    """A 300-character name can't exist: a clear 400, never a server error (the disk says "file name too long")."""
+    c, _, _ = setup
+    long = "x" * 300
+    for r in (c.get("/api/files/info", params={"path": long}), c.get("/api/browse", params={"path": f"Artist/{long}"}),
+              c.post("/api/files/rename", json={"path": "Artist/Album/01 Song.flac", "name": long + ".flac"})):
+        assert r.status_code in (400, 422), (r.status_code, r.text)
+
+
 def test_get_info_for_a_file_and_a_folder(setup):
     c, _, _ = setup
     f = c.get("/api/files/info", params={"path": "Artist/Album/01 Song.flac"}).json()

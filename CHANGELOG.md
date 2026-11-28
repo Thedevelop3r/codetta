@@ -7,6 +7,8 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Genres in Your music:** after Albums and Songs, Your music now has your genres, the ones with the most songs first, each on its own coloured tile with one of its album covers. Tap a genre for its albums and all its songs, ready to play, select or edit, or use **See all** for every genre. "Hip Hop" and "hip hop" count as one, and a song tagged with several genres shows up in each.
 - **Genre bios:** with the Wikipedia connection on (now called **Wikipedia bios**), a genre's page starts with a short history of it from Wikipedia, in your language when there's a page in it, like an artist's page. Codetta matches the genre against Wikidata's list of music genres, so "Rock" is rock music and never the stone, and a genre it doesn't know has no bio. That list is one request a month and says nothing about your music.
 - **Your own text for a genre:** **Write your own text for this genre**, under a genre's bio, lets you type or paste your own. It's shown instead of Wikipedia's, works for genres Wikipedia doesn't know, and stays on your server. **Switch back to Wikipedia** shows Wikipedia's text again without losing yours, and **Switch to your own text** brings it back.
+- **Fix: opening the Inbox while it files an album** could say it "couldn't read the inbox folder", when the album moved into your library while Codetta was looking. It now just leaves that album out.
+- **Fix: odd requests get a clear answer instead of a server error:** a file or folder name longer than any disk allows now says it's too long, and a music app asking for a playlist with an impossibly large number hears there's no such playlist.
 
 ## 0.15.5 (2026-11-28)
 

@@ -74,6 +74,8 @@ class Library:
         rel = PurePosixPath(relative.strip("/")) if relative.strip("/") else PurePosixPath()
         if rel.is_absolute() or any(part in ("..", ".") for part in rel.parts):
             raise LibraryPathError(f"Path must stay inside the music folder: {relative!r}")
+        if any(len(part.encode("utf-8", "surrogateescape")) > 255 for part in rel.parts):
+            raise LibraryPathError("That name is too long: a file or folder name can be at most 255 bytes")
         if rel.parts and rel.parts[0] == INBOX:
             if self.inbox is None:
                 raise LibraryPathError("There's no inbox folder set up (CODETTA_INBOX_DIR)")
