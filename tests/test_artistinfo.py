@@ -304,7 +304,7 @@ def test_genre_bios(tmp_path):
     app = create_app(Settings(music_dir=tmp_path / "music", config_dir=tmp_path / "config", auth=False), fetch_wiki=wiki)
     (tmp_path / "music").mkdir()
     with TestClient(app) as c:
-        assert c.get("/api/genres/info", params={"name": "Hip Hop"}).json() == {"bio": None, "own": "", "can": False}
+        assert c.get("/api/genres/info", params={"name": "Hip Hop"}).json() == {"bio": None, "own": "", "wiki": False, "can": False}
         assert not wiki.urls
         c.put("/api/connections", json={"enabled": {"wikipedia": True}})
         bio = c.get("/api/genres/info", params={"name": "Hip Hop", "lang": "es-ES"}).json()["bio"]
@@ -319,21 +319,31 @@ def test_genre_bios(tmp_path):
 
 
 def test_your_own_text_for_a_genre(tmp_path):
-    """Your own text replaces Wikipedia's (which isn't even asked for then), works with the connection off,
-    is shared by spellings of one genre, stays on the server, and an empty one goes back to Wikipedia's."""
+    """Your own text: shown instead of Wikipedia's, works with the connection off, shared by spellings of one
+    genre, stays on the server; you can switch back to Wikipedia's and to yours again without losing it."""
     wiki = GenreWiki()
     (tmp_path / "music").mkdir()
     app = create_app(Settings(music_dir=tmp_path / "music", config_dir=tmp_path / "config", auth=False), fetch_wiki=wiki)
     with TestClient(app) as c:
         assert c.put("/api/genres/info", json={"name": "Hip Hop", "text": "  Born in the Bronx.\r\nStill here.  "}).json() == \
-            {"own": "Born in the Bronx.\nStill here."}
+            {"own": "Born in the Bronx.\nStill here.", "wiki": False}
         d = c.get("/api/genres/info", params={"name": "hip-hop"}).json()
-        assert d["own"] == "Born in the Bronx.\nStill here." and d["bio"] is None
+        assert (d["own"], d["wiki"], d["bio"]) == ("Born in the Bronx.\nStill here.", False, None)  # connection off
+        assert not wiki.urls
+        assert '"hiphop": {"text": "Born in the Bronx.' in (tmp_path / "config" / "genre-notes.json").read_text("utf-8")
         c.put("/api/connections", json={"enabled": {"wikipedia": True}})
-        assert c.get("/api/genres/info", params={"name": "Hip Hop", "lang": "es"}).json()["bio"] is None
-        assert not wiki.urls  # your text is shown: Wikipedia isn't asked
-        assert '"hiphop": "Born in the Bronx.' in (tmp_path / "config" / "genre-notes.json").read_text("utf-8")
-        assert c.put("/api/genres/info", json={"name": "Hip Hop", "text": "x" * 5001}).status_code == 422
-        c.put("/api/genres/info", json={"name": "Hip Hop", "text": ""})
         d = c.get("/api/genres/info", params={"name": "Hip Hop", "lang": "es"}).json()
-        assert d["own"] == "" and d["bio"]["text"].startswith("El hip hop")
+        assert d["own"] and d["bio"]["text"].startswith("El hip hop")  # both: the page shows yours, and can switch
+        assert c.put("/api/genres/info", json={"name": "Hip Hop", "wiki": True}).json() == {"own": "Born in the Bronx.\nStill here.", "wiki": True}
+        assert c.get("/api/genres/info", params={"name": "Hip Hop"}).json()["wiki"] is True  # kept, Wikipedia's shown
+        assert c.put("/api/genres/info", json={"name": "Hip Hop", "wiki": False}).json()["wiki"] is False
+        assert c.put("/api/genres/info", json={"name": "Hip Hop", "text": "x" * 5001}).status_code == 422
+        assert c.put("/api/genres/info", json={"name": "Hip Hop", "text": ""}).json() == {"own": "", "wiki": False}
+        assert c.get("/api/genres/info", params={"name": "Hip Hop"}).json()["own"] == ""
+
+
+def test_genre_texts_from_the_first_version_still_load(tmp_path):
+    from codetta.core.genrenotes import GenreNotes
+    f = tmp_path / "genre-notes.json"
+    f.write_text('{"hiphop": "Old text"}', "utf-8")
+    assert GenreNotes(f).get("Hip Hop") == {"text": "Old text", "wiki": False}

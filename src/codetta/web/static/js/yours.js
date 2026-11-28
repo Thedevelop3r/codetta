@@ -137,12 +137,19 @@ function genreBio(name) {
   let editing = false;
   const fill = (d) => {
     if (editing) return;
+    slot.classList.remove("bio-open");
     const own = d?.own || "";
-    const bio = own ? null : d?.bio;
-    const text = own || bio?.text || "";
+    const wiki = d?.bio || null;
+    const showOwn = !!own && !(d?.wiki && wiki); // yours, unless you switched back to Wikipedia's (and there is one)
+    const bio = showOwn ? null : wiki;
+    const text = showOwn ? own : (wiki?.text || "");
+    const link = (label, run) => h("button", { class: "link-btn", type: "button", onclick: run }, label);
+    const links = !own ? [link("Write your own text for this genre", () => edit(d))]
+      : showOwn ? [link("Edit your text", () => edit(d)), wiki ? link("Switch back to Wikipedia", () => use(d, true)) : null]
+      : [link("Switch to your own text", () => use(d, false)), link("Edit your text", () => edit(d))];
     setKids(slot,
       text ? h("div", { class: "artist-bio" },
-        h("p", { class: `artist-bio-text${own ? " own" : ""}`, dir: "auto", lang: bio ? bio.lang : null }, text),
+        h("p", { class: `artist-bio-text${showOwn ? " own" : ""}`, dir: "auto", lang: bio ? bio.lang : null }, text),
         h("p", { class: "artist-bio-foot" },
           h("button", { class: "link-btn artist-bio-more", type: "button", onclick: (e) => {
             const open = slot.classList.toggle("bio-open");
@@ -150,8 +157,7 @@ function genreBio(name) {
           } }, "More"),
           " · ", bio ? h("a", { href: bio.url, target: "_blank", rel: "noopener noreferrer" }, "From Wikipedia")
             : h("span", {}, "Your own text"))) : null,
-      h("button", { class: "link-btn genre-own-link", type: "button", onclick: () => edit(d) },
-        own ? "Edit your text" : "Write your own text for this genre"));
+      h("p", { class: "genre-own-link" }, links.filter(Boolean).flatMap((b, i) => (i ? [" · ", b] : [b]))));
     // "More" only when the text is cut off (a short text of your own fits whole).
     requestAnimationFrame(() => {
       const p = slot.querySelector(".artist-bio-text");
@@ -161,6 +167,15 @@ function genreBio(name) {
         slot.classList.add("bio-open"); // shown whole, with your line breaks
       }
     });
+  };
+  /** Show Wikipedia's text (true) or yours (false); yours is kept either way. */
+  const use = async (d, wiki) => {
+    try {
+      const r = await api("PUT", "/api/genres/info", { name, wiki });
+      const next = { ...d, own: r.own, wiki: r.wiki };
+      bioCache.set(key, next);
+      fill(next);
+    } catch (err) { toast(err.message, "error"); }
   };
   const edit = (d, text = null) => {
     editing = true;

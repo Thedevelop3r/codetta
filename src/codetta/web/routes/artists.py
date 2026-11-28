@@ -245,22 +245,22 @@ def register(app, shared) -> None:
 
     @app.get("/api/genres/info")
     def genre_info(name: str = Query(..., max_length=300), lang: str = Query("en", max_length=5)) -> dict:
-        """A genre's bio in Your music: your own text (kept on this server) and Wikipedia's (only with
-        the Wikipedia connection on, and not asked for when you've written your own)."""
-        own = notes.get(name)
-        bio = None if own else info.genre_bio(name, lang.split("-")[0].lower())
-        return {"bio": bio, "own": own, "can": info.genre_ready()}
+        """A genre's bio in Your music: your own text (kept on this server) and Wikipedia's (only with the
+        Wikipedia connection on). ``wiki``: you switched back to Wikipedia's for now (yours is kept)."""
+        note = notes.get(name)
+        return {"bio": info.genre_bio(name, lang.split("-")[0].lower()), "own": note["text"], "wiki": note["wiki"],
+                "can": info.genre_ready()}
 
     @app.put("/api/genres/info")
     def put_genre_info(body: GenreNoteIn) -> dict:
-        """Your own text for a genre, shown instead of Wikipedia's (an empty one goes back to Wikipedia's)."""
+        """Write, change or remove your own text for a genre (``text``), or switch between it and Wikipedia's (``wiki``)."""
         try:
-            own = notes.set(body.name, body.text)
+            note = notes.set(body.name, body.text, body.wiki)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except OSError as exc:
             raise HTTPException(500, f"Could not save to the config folder: {exc}") from exc
-        return {"own": own}
+        return {"own": note["text"], "wiki": note["wiki"]}
 
     @app.get("/api/artists/info")
     def artist_info(folder: str = Query(..., max_length=300), lang: str = Query("en", max_length=5)) -> dict:

@@ -3406,7 +3406,8 @@ dialog.confirm.wipe-final-step .sheet-head h2 { width: 100%; }
 .artist-chip:hover { background: var(--hover); }
 .artist-bio-text.own { white-space: pre-line; }
 .genre-bio:not(.bio-open) .artist-bio-text.own { white-space: normal; } /* collapsed: one flowing paragraph, no lone "…" line */
-.genre-own-link { justify-self: start; font-size: 13px; }
+.genre-own-link { justify-self: start; margin: 0; font-size: 13px; color: var(--faint); }
+.genre-own-link .link-btn { font-size: 13px; }
 .genre-own-edit { display: grid; gap: 8px; }
 .genre-own-input { width: 100%; min-height: 140px; resize: vertical; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14.5px; line-height: 1.5; }

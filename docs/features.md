@@ -246,7 +246,9 @@ your own: what the genre means to you, where to start, anything. It's shown
 instead of Wikipedia's (with or without the connection on), keeps your line
 breaks, and works for genres Wikipedia doesn't know. It stays on your server
 (`genre-notes.json` in the config folder) and is never sent anywhere. **Edit your
-text** changes it, and **Remove your text** goes back to Wikipedia's.
+text** changes it, and **Remove your text** deletes it. **Switch back to
+Wikipedia** shows Wikipedia's text again without losing yours, and **Switch to
+your own text** brings yours back.
 
 On a phone, Library, Your music and the inbox sit in a pill at the bottom of
 the screen, like an iPhone app, which leaves the top bar for search, the tag

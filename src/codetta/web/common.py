@@ -400,7 +400,8 @@ class CoverExportIn(BaseModel):
 
 class GenreNoteIn(BaseModel):
     name: str = Field(..., min_length=1, max_length=300)
-    text: str = Field("", max_length=6000)  # empty = back to Wikipedia's; the store keeps 5,000 at most
+    text: str | None = Field(None, max_length=6000)  # None = unchanged, "" = remove it; the store keeps 5,000 at most
+    wiki: bool | None = None  # show Wikipedia's text instead of yours (yours is kept)
 
 
 class AcoustIDKeyIn(BaseModel):
