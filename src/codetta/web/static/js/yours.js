@@ -115,6 +115,12 @@ export function yoursHead(f) {
 
 const bioCache = new Map(); // genre + language -> the /api/genres/info answer (or a Promise of it)
 
+/** Forget a genre's answers in every language (your own text is the same in all of them). */
+function forgetGenre(name) {
+  const prefix = `${name.toLowerCase()}\u001f`;
+  for (const k of [...bioCache.keys()]) if (k.startsWith(prefix)) bioCache.delete(k);
+}
+
 function genreInfo(name) {
   const key = `${name.toLowerCase()}\u001f${currentLanguage()}`;
   if (!bioCache.has(key)) {
@@ -173,6 +179,7 @@ function genreBio(name) {
     try {
       const r = await api("PUT", "/api/genres/info", { name, wiki });
       const next = { ...d, own: r.own, wiki: r.wiki };
+      forgetGenre(name);
       bioCache.set(key, next);
       fill(next);
     } catch (err) { toast(err.message, "error"); }
@@ -185,7 +192,7 @@ function genreBio(name) {
     box.value = text ?? (own || d?.bio?.text || "");
     draft = { name, text: box.value, d };
     box.addEventListener("input", () => { if (draft?.name === name) draft.text = box.value; });
-    const done = () => { editing = false; draft = null; bioCache.delete(key); genreInfo(name).then(fill); };
+    const done = () => { editing = false; draft = null; forgetGenre(name); genreInfo(name).then(fill); };
     const save = async (text, btn) => {
       btn.disabled = true;
       try {
