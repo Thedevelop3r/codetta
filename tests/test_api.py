@@ -435,6 +435,20 @@ def test_player_lyrics_from_tag_or_lrc_file(tmp_path):
         assert c.get("/api/lyrics", params={"path": "../etc/passwd"}).status_code == 400
 
 
+def test_lrc_files_from_any_tool_read_right(tmp_path):
+    """A byte-order mark, UTF-16 or an old Windows encoding: "Café" either way, and still timed."""
+    from codetta.core.library import read_lrc
+    song = tmp_path / "s.flac"
+    text = "[00:01.00] Café au lait\n[00:03.00] Señor"
+    for data in (b"\xef\xbb\xbf" + text.encode("utf-8"), text.encode("utf-16"), text.encode("cp1252"), text.encode("utf-8")):
+        (tmp_path / "s.lrc").write_bytes(data)
+        assert read_lrc(song) == text, data[:12]
+    (tmp_path / "s.lrc").write_bytes(b"x" * 600_000)
+    assert read_lrc(song) == ""  # too big to be lyrics
+    (tmp_path / "s.lrc").unlink()
+    assert read_lrc(song) == ""
+
+
 def test_errors_name_files_the_way_people_see_them(client, music):
     """A failed save says "Artist/Broken/bad.flac", not the server's own /music/... path."""
     import os

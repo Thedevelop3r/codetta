@@ -166,6 +166,22 @@ def audio_files(library: Library, relative: str, recursive: bool, limit: int) ->
     return out
 
 
+def read_lrc(song: Path, limit: int = 512 * 1024) -> str:
+    """The ``.lrc`` lyrics file next to a song ("" when there's none, or it's too big), as Navidrome reads
+    them. Written by all sorts of tools: UTF-8 with or without a byte-order mark, UTF-16, or (old Windows
+    rips) Windows-1252, so "é" isn't shown as "�"."""
+    lrc = song.with_suffix(".lrc")
+    if not lrc.is_file() or lrc.stat().st_size > limit:
+        return ""
+    data = lrc.read_bytes()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", errors="replace").strip()
+    try:
+        return data.decode("utf-8-sig").strip()
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace").strip()
+
+
 def count_contents(folder: Path) -> tuple[int, int] | None:
     """(subfolders, audio files) directly inside ``folder``, without reading
     any tags. None if the folder can't be read."""

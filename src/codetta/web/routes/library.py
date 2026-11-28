@@ -6,7 +6,7 @@ import re
 from fastapi import HTTPException, Query
 from fastapi.responses import FileResponse
 
-from codetta.core.library import is_special
+from codetta.core.library import is_special, read_lrc
 from codetta.core.engine import MetadataError
 from codetta.core.library import LibraryPathError
 from codetta.core.providers import ProviderError, TrackQuery
@@ -96,10 +96,9 @@ def register(app, shared) -> None:
         except (MetadataError, OSError):
             pass
         if not text:
-            side = target.with_suffix(".lrc")
             try:
-                if side.is_file() and side.stat().st_size <= 512 * 1024:
-                    text, source = side.read_text("utf-8", errors="replace").strip(), "file"
+                text = read_lrc(target)
+                source = "file" if text else None
             except OSError:
                 pass
         synced = sum(1 for line in text.splitlines() if LRC_LINE.match(line)) >= 2

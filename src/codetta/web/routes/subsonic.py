@@ -24,7 +24,7 @@ from codetta.core.artwork import sniff_image_type
 from codetta.core.auth import LoginRateLimiter
 from codetta.core.covers import CoverCache
 from codetta.core.index import sfold
-from codetta.core.library import LibraryPathError, is_special
+from codetta.core.library import LibraryPathError, is_special, read_lrc
 from codetta.core.loudness import find_ffmpeg
 from codetta.core.subsonic import (
     CONTENT_TYPES,
@@ -284,9 +284,7 @@ def register(app, shared) -> None:
             if tags.get(key):
                 return str(tags[key][0])
         try:  # a .lrc file next to the song, as Navidrome reads
-            lrc = library.resolve(path).with_suffix(".lrc")
-            if lrc.is_file() and lrc.stat().st_size < 500_000:
-                return lrc.read_text("utf-8", errors="replace")
+            return read_lrc(library.resolve(path))
         except (OSError, LibraryPathError, ValueError):
             pass
         return ""
