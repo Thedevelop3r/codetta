@@ -9,6 +9,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Your own text for a genre:** **Write your own text for this genre**, under a genre's bio, lets you type or paste your own. It's shown instead of Wikipedia's, works for genres Wikipedia doesn't know, and stays on your server. **Switch back to Wikipedia** shows Wikipedia's text again without losing yours, and **Switch to your own text** brings it back.
 - **Fix: opening the Inbox while it files an album** could say it "couldn't read the inbox folder", when the album moved into your library while Codetta was looking. It now just leaves that album out.
 - **Fix: odd requests get a clear answer instead of a server error:** a file or folder name longer than any disk allows now says it's too long, and a music app asking for a playlist with an impossibly large number hears there's no such playlist.
+- **Fix: song lengths could show as "3:60":** a song 3 minutes 59.6 seconds long now shows 4:00, in the track list, the player and Get info. The Inbox's time left no longer says "1 h 60 min" either.
 
 ## 0.15.5 (2026-11-28)
 

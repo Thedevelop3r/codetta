@@ -56,8 +56,8 @@ export const els = {
 
 export const fmtDuration = (s) => {
   if (!s && s !== 0) return "";
-  const m = Math.floor(s / 60);
-  return `${m}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+  const t = Math.round(s); // round first: 239.6 s is 4:00, never 3:60
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 };
 export const first = (track, key) => (track.tags[key] || [])[0] || "";
 const FORMAT_LABELS = { wavpack: "WV", oggflac: "Ogg FLAC", speex: "SPX", wma: "WMA", ape: "APE", mpc: "MPC", dff: "DFF" };

@@ -243,8 +243,13 @@ export const SK_LABELS = {
 export const SK_ACTIVE = ["searching", "choosing", "downloading", "fetched"];
 export const skReady = () => connectionOn("slskd") && !!sk.data?.configured;
 /** "about 3 min left" from seconds (null: not known yet). */
-export const etaText = (s) => (s == null ? "" : s < 60 ? "less than a minute left" : s < 3600 ? `about ${Math.round(s / 60)} min left`
-  : `about ${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min left`);
+export const etaText = (s) => {
+  if (s == null) return "";
+  if (s < 60) return "less than a minute left";
+  const m = Math.round(s / 60); // whole minutes first: never "1 h 60 min"
+  if (m < 60) return `about ${m} min left`;
+  return m % 60 ? `about ${Math.floor(m / 60)} h ${m % 60} min left` : `about ${m / 60} h left`;
+};
 
 /** A thin download bar with "62% · about 3 min left" under it. */
 export function progressBar(fraction, extra = "") {

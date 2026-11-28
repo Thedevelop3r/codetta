@@ -3,7 +3,7 @@
 
 import { $, ask, closeDialog, h, icon, replay, setKids } from "./dom.js";
 import { api } from "./api.js";
-import { els, first, isSpecialPath, plural, state, toast } from "./state.js";
+import { els, first, fmtDuration, isSpecialPath, plural, state, toast } from "./state.js";
 import { folderCache, isSearch, loadFolder, navigate, renderSelectionBar, toggleSelect, trackByPath } from "./browse.js";
 import { setBang } from "./search.js";
 import { downloadFile, downloadSelection, downloadZip, folderCovers, isPhone, makeFolder, openActions, setSelectMode } from "./tools.js";
@@ -257,7 +257,7 @@ async function showInfo(path) {
     ...(state.advanced ? [["On disk", d.on_disk]] : []),
   ] : [
     ["Format", [d.format?.toUpperCase(), d.codec && d.codec.toLowerCase() !== d.format ? d.codec : null].filter(Boolean).join(" · ")],
-    ["Length", d.duration ? `${Math.floor(d.duration / 60)}:${String(Math.round(d.duration % 60)).padStart(2, "0")}` : "Unknown"],
+    ["Length", d.duration ? fmtDuration(d.duration) : "Unknown"],
     ["Quality", [d.bits_per_sample ? `${d.bits_per_sample}-bit` : null, d.sample_rate ? `${(d.sample_rate / 1000).toFixed(1).replace(/\.0$/, "")} kHz` : null,
       d.bitrate ? `${Math.round(d.bitrate / 1000)} kbps` : null, d.channels === 2 ? "Stereo" : d.channels === 1 ? "Mono" : d.channels ? `${d.channels} channels` : null].filter(Boolean).join(" · ")],
     ["Size", fmtBytes(d.size)],
