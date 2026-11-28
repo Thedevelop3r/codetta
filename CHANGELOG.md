@@ -11,6 +11,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: odd requests get a clear answer instead of a server error:** a file or folder name longer than any disk allows now says it's too long, and a music app asking for a playlist with an impossibly large number hears there's no such playlist.
 - **Fix: song lengths could show as "3:60":** a song 3 minutes 59.6 seconds long now shows 4:00, in the track list, the player and Get info. The Inbox's time left no longer says "1 h 60 min" either.
 - **Fix: lyrics files from Windows tools:** a `.lrc` file saved with a byte-order mark, as UTF-16 or in the old Windows encoding now reads right, in the player and in music apps, instead of showing "Caf�".
+- **Fix: removed songs came back when you toggled shuffle:** a song you took out of Up next, or Autoplay's picks after switching Autoplay off, reappeared when shuffle was switched on or off. They now stay out.
 
 ## 0.15.5 (2026-11-28)
 

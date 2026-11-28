@@ -119,10 +119,11 @@ function setShuffle(on) {
   player.shuffle = on;
   try { localStorage.setItem("codetta-shuffle", on ? "1" : "0"); } catch { /* private mode */ }
   if (player.pos >= 0) {
+    // Only what's still queued: songs removed from Up next (or Autoplay's, once it's off) stay gone.
     const current = player.order[player.pos];
-    const rest = player.queue.map((_, i) => i).filter((i) => i !== current);
-    player.order = on ? [current, ...shuffled(rest)] : player.queue.map((_, i) => i);
-    player.pos = on ? 0 : current;
+    const rest = player.order.filter((i) => i !== current);
+    player.order = on ? [current, ...shuffled(rest)] : [...player.order].sort((x, y) => x - y);
+    player.pos = player.order.indexOf(current);
   }
   renderPlayerSheet();
   npRender(!!(player.audio && !player.audio.paused));
