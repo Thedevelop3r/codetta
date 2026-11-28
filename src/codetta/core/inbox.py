@@ -79,7 +79,13 @@ def find_groups(library: Library, inbox: str, limit: int = MAX_GROUPS) -> list[t
     pending = [inbox]
     seen = 0
     while pending and len(groups) <= limit and seen < MAX_SCAN_FOLDERS:
-        listing = library.list_folder(pending.pop(0))
+        folder = pending.pop(0)
+        try:
+            listing = library.list_folder(folder)
+        except OSError:
+            if folder == inbox:
+                raise
+            continue  # moved away while looking (an album being filed right now)
         seen += 1
         if listing.files and listing.path == inbox:
             for rel in listing.files:  # loose tracks: usually unrelated singles, so one item each

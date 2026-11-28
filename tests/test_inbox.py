@@ -72,6 +72,24 @@ def test_groups_join_disc_folders(tmp_path):
                       "in/Other": ["in/Other/x.flac"]}
 
 
+def test_an_album_moved_away_while_looking_is_skipped(tmp_path):
+    """Filing moves an album out of the inbox while the page re-reads it: no error, just one fewer album."""
+    root = tmp_path / "m"
+    for rel in ("in/Album/a.flac", "in/Other/x.flac"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_bytes(b"x")
+    lib = Library(root)
+    real = lib.list_folder
+
+    def racing(rel=""):
+        listing = real(rel)
+        if rel == "in":
+            shutil.rmtree(root / "in/Album")  # filed between reading the inbox and opening the album
+        return listing
+    lib.list_folder = racing
+    assert dict(find_groups(lib, "in")) == {"in/Other": ["in/Other/x.flac"]}
+
+
 def test_inbox_is_off_until_set_up(make_client):
     c = make_client()
     data = c.get("/api/inbox").json()
