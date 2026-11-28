@@ -14,9 +14,11 @@ from codetta.core.artistart import ArtistArt
 from codetta.core.artistinfo import ArtistInfo
 from codetta.core.artists import pieces, resolve, top_folders
 from codetta.core.engine import MetadataError
+from codetta.core.genrenotes import GenreNotes
 from codetta.core.health import EDITION_RE
 from codetta.core.index import sfold
 from codetta.core.library import LibraryPathError
+from codetta.web.common import GenreNoteIn
 
 # Best-ofs and the like aren't albums to look for (Deezer lists them as albums).
 COMPILATION_RE = re.compile(r"\b(?:best of|greatest hits|the essential|anthology|collection|hits|live (?:at|in|from)|remixe[sd])\b",
@@ -239,10 +241,26 @@ def register(app, shared) -> None:
         data, kind = found
         return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
+    notes = GenreNotes(settings.config_dir / "genre-notes.json")
+
     @app.get("/api/genres/info")
     def genre_info(name: str = Query(..., max_length=300), lang: str = Query("en", max_length=5)) -> dict:
-        """A short bio for a genre in Your music, from Wikipedia (only with the Wikipedia connection on)."""
-        return {"bio": info.genre_bio(name, lang.split("-")[0].lower()), "can": info.genre_ready()}
+        """A genre's bio in Your music: your own text (kept on this server) and Wikipedia's (only with
+        the Wikipedia connection on, and not asked for when you've written your own)."""
+        own = notes.get(name)
+        bio = None if own else info.genre_bio(name, lang.split("-")[0].lower())
+        return {"bio": bio, "own": own, "can": info.genre_ready()}
+
+    @app.put("/api/genres/info")
+    def put_genre_info(body: GenreNoteIn) -> dict:
+        """Your own text for a genre, shown instead of Wikipedia's (an empty one goes back to Wikipedia's)."""
+        try:
+            own = notes.set(body.name, body.text)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except OSError as exc:
+            raise HTTPException(500, f"Could not save to the config folder: {exc}") from exc
+        return {"own": own}
 
     @app.get("/api/artists/info")
     def artist_info(folder: str = Query(..., max_length=300), lang: str = Query("en", max_length=5)) -> dict:

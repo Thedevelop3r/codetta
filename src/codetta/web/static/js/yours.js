@@ -127,23 +127,71 @@ function genreInfo(name) {
   return bioCache.get(key);
 }
 
-/** The bio under a genre's title, filled in when it arrives (the same look as an artist's). */
+/** The bio under a genre's title, filled in when it arrives (the same look as an artist's): your own text
+ * when you've written one (kept on this server), else Wikipedia's. A link below writes or edits yours. */
+let draft = null; // { name, text, d }: a text being written survives the head being drawn again
+
 function genreBio(name) {
   const slot = h("div", { class: "artist-extra genre-bio" });
+  const key = `${name.toLowerCase()}\u001f${currentLanguage()}`;
+  let editing = false;
   const fill = (d) => {
-    if (!d?.bio) { setKids(slot); return; }
-    setKids(slot, h("div", { class: "artist-bio" },
-      h("p", { class: "artist-bio-text", dir: "auto", lang: d.bio.lang }, d.bio.text),
-      h("p", { class: "artist-bio-foot" },
-        h("button", { class: "link-btn artist-bio-more", type: "button", onclick: (e) => {
-          const open = slot.classList.toggle("bio-open");
-          e.currentTarget.textContent = open ? "Less" : "More";
-        } }, "More"),
-        " · ", h("a", { href: d.bio.url, target: "_blank", rel: "noopener noreferrer" }, "From Wikipedia"))));
+    if (editing) return;
+    const own = d?.own || "";
+    const bio = own ? null : d?.bio;
+    const text = own || bio?.text || "";
+    setKids(slot,
+      text ? h("div", { class: "artist-bio" },
+        h("p", { class: `artist-bio-text${own ? " own" : ""}`, dir: "auto", lang: bio ? bio.lang : null }, text),
+        h("p", { class: "artist-bio-foot" },
+          h("button", { class: "link-btn artist-bio-more", type: "button", onclick: (e) => {
+            const open = slot.classList.toggle("bio-open");
+            e.currentTarget.textContent = open ? "Less" : "More";
+          } }, "More"),
+          " · ", bio ? h("a", { href: bio.url, target: "_blank", rel: "noopener noreferrer" }, "From Wikipedia")
+            : h("span", {}, "Your own text"))) : null,
+      h("button", { class: "link-btn genre-own-link", type: "button", onclick: () => edit(d) },
+        own ? "Edit your text" : "Write your own text for this genre"));
+    // "More" only when the text is cut off (a short text of your own fits whole).
+    requestAnimationFrame(() => {
+      const p = slot.querySelector(".artist-bio-text");
+      if (p && !slot.classList.contains("bio-open") && p.scrollHeight <= p.clientHeight + 1) {
+        const more = slot.querySelector(".artist-bio-more");
+        if (more) { more.nextSibling?.remove(); more.remove(); } // and its " · "
+        slot.classList.add("bio-open"); // shown whole, with your line breaks
+      }
+    });
   };
-  const known = bioCache.get(`${name.toLowerCase()}\u001f${currentLanguage()}`);
+  const edit = (d, text = null) => {
+    editing = true;
+    const own = d?.own || "";
+    const box = h("textarea", { class: "genre-own-input", rows: "6", maxlength: "5000", dir: "auto",
+      "aria-label": `Your text for ${name}`, placeholder: "What this genre means to you, its history, artists to start with…" });
+    box.value = text ?? (own || d?.bio?.text || "");
+    draft = { name, text: box.value, d };
+    box.addEventListener("input", () => { if (draft?.name === name) draft.text = box.value; });
+    const done = () => { editing = false; draft = null; bioCache.delete(key); genreInfo(name).then(fill); };
+    const save = async (text, btn) => {
+      btn.disabled = true;
+      try {
+        await api("PUT", "/api/genres/info", { name, text });
+        toast(text.trim() ? "Saved your text" : "Removed your text", "success");
+        done();
+      } catch (err) { toast(err.message, "error"); btn.disabled = false; }
+    };
+    setKids(slot, h("div", { class: "genre-own-edit" }, box,
+      h("p", { class: "hint" }, "Only you see this: it's kept on your Codetta server, never sent anywhere."),
+      h("div", { class: "inbox-settings-actions" },
+        own ? h("button", { class: "btn", type: "button", onclick: (e) => save("", e.currentTarget) }, "Remove your text") : null,
+        h("button", { class: "btn", type: "button", onclick: () => { editing = false; draft = null; fill(d); } }, "Cancel"),
+        h("button", { class: "btn primary", type: "button", onclick: (e) => save(box.value, e.currentTarget) }, "Save"))));
+    if (text == null) box.focus();
+  };
+  if (draft?.name === name) { edit(draft.d, draft.text); return slot; }
+  draft = null; // another genre: a text left unsaved is dropped
+  const known = bioCache.get(key);
   if (known && !(known instanceof Promise)) fill(known);
-  else genreInfo(name).then(fill);
+  else { fill(null); genreInfo(name).then(fill); }
   return slot;
 }
 

@@ -3404,6 +3404,14 @@ dialog.confirm.wipe-final-step .sheet-head h2 { width: 100%; }
   border: 1px solid var(--border); background: var(--surface); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .artist-chip.here { color: var(--text); font-weight: 600; border-color: var(--border-strong); }
 .artist-chip:hover { background: var(--hover); }
+.artist-bio-text.own { white-space: pre-line; }
+.genre-bio:not(.bio-open) .artist-bio-text.own { white-space: normal; } /* collapsed: one flowing paragraph, no lone "…" line */
+.genre-own-link { justify-self: start; font-size: 13px; }
+.genre-own-edit { display: grid; gap: 8px; }
+.genre-own-input { width: 100%; min-height: 140px; resize: vertical; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14.5px; line-height: 1.5; }
+.genre-own-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.genre-own-edit .hint { margin: 0; }
 .artist-hint { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; justify-self: start; }
 .artist-hint svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; }
 @media (max-width: 760px) {

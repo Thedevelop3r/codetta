@@ -241,6 +241,13 @@ matches the genre against Wikidata's list of music genres (the names MusicBrainz
 and Picard write into tags), so "Rock" is rock music and never the stone, and a
 genre it doesn't know simply has no bio.
 
+**Write your own text for this genre**, under the bio, lets you type or paste
+your own: what the genre means to you, where to start, anything. It's shown
+instead of Wikipedia's (with or without the connection on), keeps your line
+breaks, and works for genres Wikipedia doesn't know. It stays on your server
+(`genre-notes.json` in the config folder) and is never sent anywhere. **Edit your
+text** changes it, and **Remove your text** goes back to Wikipedia's.
+
 On a phone, Library, Your music and the inbox sit in a pill at the bottom of
 the screen, like an iPhone app, which leaves the top bar for search, the tag
 filter, notifications and your account.

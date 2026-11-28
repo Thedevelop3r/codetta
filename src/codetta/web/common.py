@@ -398,6 +398,11 @@ class CoverExportIn(BaseModel):
     dry_run: bool = True
 
 
+class GenreNoteIn(BaseModel):
+    name: str = Field(..., min_length=1, max_length=300)
+    text: str = Field("", max_length=6000)  # empty = back to Wikipedia's; the store keeps 5,000 at most
+
+
 class AcoustIDKeyIn(BaseModel):
     key: str = Field("", max_length=200)  # empty = forget it
 
