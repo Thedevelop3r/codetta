@@ -118,11 +118,12 @@ CONNECTIONS: tuple[Connection, ...] = (
         ("api.listenbrainz.org",), "LISTENBRAINZ",
     ),
     Connection(
-        "wikipedia", "Wikipedia artist bios",
-        "A short bio at the top of an artist's folder, from Wikipedia, in your language when there is one. "
-        "Works together with MusicBrainz, which points to the right Wikipedia page.",
-        "The Wikidata ID of the artist (from MusicBrainz), when you open their folder.",
-        ("www.wikidata.org", "wikipedia.org"), "WIKIPEDIA",
+        "wikipedia", "Wikipedia bios",
+        "A short bio at the top of an artist's folder and of a genre in Your music, from Wikipedia, in your "
+        "language when there is one. Artist bios also need MusicBrainz, which points to the right Wikipedia page.",
+        "The Wikidata ID of the artist (from MusicBrainz) or genre, when you open it. Once a month, a request for "
+        "Wikidata's list of music genres, which says nothing about your music.",
+        ("www.wikidata.org", "query.wikidata.org", "wikipedia.org"), "WIKIPEDIA",
     ),
     Connection(
         "updates", "Update check",

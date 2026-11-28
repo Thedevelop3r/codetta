@@ -8,6 +8,11 @@ the Wikipedia connections; nothing is guessed from the name alone.
 
 Similar artists: Deezer's related artists (Deezer connection).
 
+Genre bios: the same Wikipedia summaries, for a genre in Your music. A genre tag is matched against
+Wikidata's music genres, the ones with a MusicBrainz genre ID (so "Rock" is rock music, not geology;
+Picard and MusicBrainz write those genre names into tags). That list is one Wikidata query a month,
+which sends nothing about your library. Needs only the Wikipedia connection.
+
 Everything found is kept for 30 days in ``artist-info.json`` (a miss for a day), so a folder opens
 without waiting after the first time.
 """
@@ -33,12 +38,24 @@ KEEP_MISS = 86400
 WIKIDATA_RE = re.compile(r"^https?://(?:www\.)?wikidata\.org/wiki/(Q\d+)$")
 LANG_RE = re.compile(r"^[a-z]{2,3}$")
 MAX_BIO = 1200
+# Every Wikidata item that has a MusicBrainz genre ID (P8052): its English name and other names.
+GENRES_QUERY = (
+    'SELECT ?item (SAMPLE(?l) AS ?label) (GROUP_CONCAT(DISTINCT ?a; separator="|") AS ?alts) WHERE { '
+    '?item wdt:P8052 [] . OPTIONAL { ?item rdfs:label ?l FILTER(LANG(?l) = "en") } '
+    'OPTIONAL { ?item skos:altLabel ?a FILTER(LANG(?a) = "en") } } GROUP BY ?item')
+GENRES_URL = "https://query.wikidata.org/sparql?format=json&query=" + urllib.parse.quote(GENRES_QUERY, safe="")
+QID_RE = re.compile(r"^https?://www\.wikidata\.org/entity/(Q\d+)$")
 # "(pronunciación en islandés: /pjœr̥k/ ;, ...)": pronunciation guides read as noise in a short bio.
 PRONOUNCE_RE = re.compile(r"\s*\([^()]*/[^()/]+/[^()]*\)")
 
 
 def _norm(s: str) -> str:
     return re.sub(r"[^\w]+", " ", s.casefold()).strip()
+
+
+def _gnorm(s: str) -> str:
+    """A genre's name for matching: "Hip Hop", "hip-hop" and "hiphop" are one."""
+    return re.sub(r"[\W_]+", "", s.casefold())
 
 
 class ArtistInfo:
@@ -121,8 +138,46 @@ class ArtistInfo:
         artist = self.mb.artist(mbid)
         qid = next((m.group(1) for r in artist.get("relations") or [] if r.get("type") == "wikidata"
                     for m in [WIKIDATA_RE.match(((r.get("url") or {}).get("resource") or "").strip())] if m), None)
-        if not qid:
+        return self._summary(qid, lang) if qid else None
+
+    # --- Genre bios ---------------------------------------------------------------------------
+
+    def genre_ready(self) -> bool:
+        return self.enabled("wikipedia")
+
+    def genre_bio(self, name: str, lang: str = "en") -> dict | None:
+        """{text, url, title, lang} for a genre from Wikipedia, or None (connection off, or not a genre Wikidata knows)."""
+        if not self.genre_ready() or not name.strip():
             return None
+        lang = lang if LANG_RE.match(lang or "") else "en"
+        try:
+            index = self._cached("genres", self._genre_index)
+            qid = index.get(_gnorm(name)) or index.get(_gnorm(name + " music"))
+            return self._cached(f"genre:{qid}:{lang}", lambda: self._summary(qid, lang)) if qid else None
+        except ProviderError:
+            return None  # not now: shown without a bio, asked again next time
+
+    def _genre_index(self) -> dict[str, str]:
+        """Matching name -> Wikidata ID for every music genre. A genre's own name wins over another's alias."""
+        rows = ((self.wiki(GENRES_URL) or {}).get("results") or {}).get("bindings") or []
+        index: dict[str, str] = {}
+        aliases: dict[str, str] = {}
+        for row in rows:
+            m = QID_RE.match(str((row.get("item") or {}).get("value") or ""))
+            if not m:
+                continue
+            label = str((row.get("label") or {}).get("value") or "")
+            if label and _gnorm(label):
+                index.setdefault(_gnorm(label), m.group(1))
+            for alt in str((row.get("alts") or {}).get("value") or "").split("|"):
+                if _gnorm(alt):
+                    aliases.setdefault(_gnorm(alt), m.group(1))
+        if not index:
+            raise ProviderError("Wikidata sent no genres")  # not kept: asked again next time
+        return {**aliases, **index}
+
+    def _summary(self, qid: str, lang: str) -> dict | None:
+        """A Wikidata item's Wikipedia summary in ``lang`` (English when there's no page in it)."""
         entity = self.wiki(f"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json")
         links = ((entity or {}).get("entities") or {}).get(qid, {}).get("sitelinks") or {}
         for code in dict.fromkeys((lang, "en")):

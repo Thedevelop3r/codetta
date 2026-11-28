@@ -239,6 +239,11 @@ def register(app, shared) -> None:
         data, kind = found
         return Response(data, media_type=kind, headers={"Cache-Control": "private, max-age=86400"})
 
+    @app.get("/api/genres/info")
+    def genre_info(name: str = Query(..., max_length=300), lang: str = Query("en", max_length=5)) -> dict:
+        """A short bio for a genre in Your music, from Wikipedia (only with the Wikipedia connection on)."""
+        return {"bio": info.genre_bio(name, lang.split("-")[0].lower()), "can": info.genre_ready()}
+
     @app.get("/api/artists/info")
     def artist_info(folder: str = Query(..., max_length=300), lang: str = Query("en", max_length=5)) -> dict:
         """The top of an artist's folder: their name (from the tags), a bio and similar artists (each

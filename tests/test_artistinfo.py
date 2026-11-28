@@ -267,3 +267,52 @@ def test_a_collaboration_gets_albums_by_the_pair_or_none(tmp_path):
         like = c.get("/api/albums/like", params=folder).json()
         assert like["more"] == [] and like["like"] == []  # not Ali Sethi's own album
         assert not any("/artist/9/" in u for u in asked)  # nothing asked (or kept) about either one alone
+
+
+GENRES = {"results": {"bindings": [
+    {"item": {"value": "http://www.wikidata.org/entity/Q11401"}, "label": {"value": "hip-hop"}, "alts": {"value": "hip hop|rap"}},
+    {"item": {"value": "http://www.wikidata.org/entity/Q9778"}, "label": {"value": "electronic music"}, "alts": {"value": "electronica"}},
+    {"item": {"value": "http://www.wikidata.org/entity/Q850412"}, "label": {"value": "contemporary R&B"}, "alts": {"value": "rap"}},
+]}}
+
+
+class GenreWiki:
+    def __init__(self):
+        self.urls = []
+
+    def __call__(self, url):
+        self.urls.append(url)
+        if url.startswith("https://query.wikidata.org/sparql?"):
+            assert "P8052" in urllib.parse.unquote(url)  # only genres MusicBrainz knows
+            return GENRES
+        pages = {"Q11401": ("Hip-hop", "Música hip hop"), "Q9778": ("Electronic music", None)}
+        for qid, (en, es) in pages.items():
+            if url == f"https://www.wikidata.org/wiki/Special:EntityData/{qid}.json":
+                links = {"enwiki": {"title": en}, **({"eswiki": {"title": es}} if es else {})}
+                return {"entities": {qid: {"sitelinks": links}}}
+        if url.startswith("https://es.wikipedia.org/api/rest_v1/page/summary/M%C3%BAsica_hip_hop"):
+            return {"extract": "El hip hop es un género musical.", "content_urls": {"desktop": {"page": "https://es.wikipedia.org/wiki/Hip_hop"}}}
+        if url.startswith("https://en.wikipedia.org/api/rest_v1/page/summary/Electronic_music"):
+            return {"extract": "Electronic music is music made with electronic instruments."}
+        return None
+
+
+def test_genre_bios(tmp_path):
+    """A genre's bio: matched against Wikidata's music genres (never a guess from the name), in the reader's
+    language when there's a page, kept so the next visit asks nobody, and nothing with the connection off."""
+    wiki = GenreWiki()
+    app = create_app(Settings(music_dir=tmp_path / "music", config_dir=tmp_path / "config", auth=False), fetch_wiki=wiki)
+    (tmp_path / "music").mkdir()
+    with TestClient(app) as c:
+        assert c.get("/api/genres/info", params={"name": "Hip Hop"}).json() == {"bio": None, "can": False}
+        assert not wiki.urls
+        c.put("/api/connections", json={"enabled": {"wikipedia": True}})
+        bio = c.get("/api/genres/info", params={"name": "Hip Hop", "lang": "es-ES"}).json()["bio"]
+        assert bio["text"].startswith("El hip hop") and bio["lang"] == "es"
+        assert c.get("/api/genres/info", params={"name": "electronic"}).json()["bio"]["text"].startswith("Electronic music")  # "… music"
+        assert c.get("/api/genres/info", params={"name": "Rap", "lang": "es"}).json()["bio"]["text"].startswith("El hip hop")  # an alias, the first genre with it
+        assert c.get("/api/genres/info", params={"name": "Polka Nonsense"}).json()["bio"] is None
+        asked = len(wiki.urls)
+        c.get("/api/genres/info", params={"name": "hip-hop", "lang": "es"})
+        assert len(wiki.urls) == asked  # kept
+        assert sum(u.startswith("https://query.wikidata.org/") for u in wiki.urls) == 1  # the genre list, once

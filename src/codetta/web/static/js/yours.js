@@ -9,6 +9,7 @@ import { els, first, fmtDuration, plural, state, toast } from "./state.js";
 import { YOURS, fold, folderCache, hashFor, loadFolder, navigate, visibleTracks } from "./browse.js";
 import { openToolsMenu, renderFolderHead, renderFolders, renderTracks } from "./tools.js";
 import { togglePlay } from "./player.js";
+import { currentLanguage } from "./i18n.js";
 
 export const yoursKey = (view = "", id = "") => YOURS + (view === "playlist" || view === "genre" ? `${view}:${id}` : view);
 const parse = (key) => {
@@ -79,7 +80,8 @@ export function yoursHead(f) {
     const n = f.tracks.length;
     const songs = y.total > n ? `The first ${n.toLocaleString()} of ${y.total.toLocaleString()} songs` : plural(n, "song");
     return h("div", { class: "yours-head" }, h("h1", { dir: "auto", translate: "no" }, f.name),
-      h("p", {}, y.albums.length ? `${songs} · ${plural(y.albums.length, "album")}` : songs));
+      h("p", {}, y.albums.length ? `${songs} · ${plural(y.albums.length, "album")}` : songs),
+      genreBio(f.name));
   }
   if (y.view === "albums" || y.view === "songs") {
     const n = y.view === "albums" ? y.albums.length : f.tracks.length;
@@ -107,6 +109,42 @@ export function yoursHead(f) {
     h("p", {}, n ? plural(n, "song") : y.view === "starred" ? "No favourites yet. Select songs and use Add to… → Favourites."
       : y.view === "playlist" ? "This playlist is empty. Select songs anywhere and use Add to…" : "Nothing played yet."),
     tools.length ? h("div", { class: "yours-tools" }, tools) : null);
+}
+
+// ---- A genre's bio, from Wikipedia (the Wikipedia connection) ------------------------------------------
+
+const bioCache = new Map(); // genre + language -> the /api/genres/info answer (or a Promise of it)
+
+function genreInfo(name) {
+  const key = `${name.toLowerCase()}\u001f${currentLanguage()}`;
+  if (!bioCache.has(key)) {
+    const p = api("GET", `/api/genres/info?name=${encodeURIComponent(name)}&lang=${encodeURIComponent(currentLanguage())}`)
+      .then((d) => { bioCache.set(key, d); return d; })
+      .catch(() => { bioCache.delete(key); return null; });
+    bioCache.set(key, p);
+    if (bioCache.size > 200) bioCache.delete(bioCache.keys().next().value);
+  }
+  return bioCache.get(key);
+}
+
+/** The bio under a genre's title, filled in when it arrives (the same look as an artist's). */
+function genreBio(name) {
+  const slot = h("div", { class: "artist-extra genre-bio" });
+  const fill = (d) => {
+    if (!d?.bio) { setKids(slot); return; }
+    setKids(slot, h("div", { class: "artist-bio" },
+      h("p", { class: "artist-bio-text", dir: "auto", lang: d.bio.lang }, d.bio.text),
+      h("p", { class: "artist-bio-foot" },
+        h("button", { class: "link-btn artist-bio-more", type: "button", onclick: (e) => {
+          const open = slot.classList.toggle("bio-open");
+          e.currentTarget.textContent = open ? "Less" : "More";
+        } }, "More"),
+        " · ", h("a", { href: d.bio.url, target: "_blank", rel: "noopener noreferrer" }, "From Wikipedia"))));
+  };
+  const known = bioCache.get(`${name.toLowerCase()}\u001f${currentLanguage()}`);
+  if (known && !(known instanceof Promise)) fill(known);
+  else genreInfo(name).then(fill);
+  return slot;
 }
 
 // ---- Albums and songs: grid (a streaming app's shelf) or list (easier to scan and search) -------------

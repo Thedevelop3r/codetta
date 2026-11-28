@@ -235,6 +235,12 @@ Tap a genre for its albums and every song in it, ready to play, select or edit.
 **See all** lists every genre. Genres show up once songs have a title, an artist
 and a genre tag; **Find in MusicBrainz** can fill those in.
 
+With the **Wikipedia bios** connection on, a genre's page starts with a short
+history of it from Wikipedia, in your language when there's a page in it. Codetta
+matches the genre against Wikidata's list of music genres (the names MusicBrainz
+and Picard write into tags), so "Rock" is rock music and never the stone, and a
+genre it doesn't know simply has no bio.
+
 On a phone, Library, Your music and the inbox sit in a pill at the bottom of
 the screen, like an iPhone app, which leaves the top bar for search, the tag
 filter, notifications and your account.
@@ -258,7 +264,7 @@ Open an artist's folder (a folder at the top of your library that holds their
 albums) and it starts with their picture, a short bio and similar artists, a
 little like Last.fm. Similar artists you have in your library come first and
 open their folder. The bio comes from Wikipedia, in your language when there's a
-page in it, with the **Wikipedia artist bios** connection on (with MusicBrainz,
+page in it, with the **Wikipedia bios** connection on (with MusicBrainz,
 which points to the right page, so "Future" is the rapper and not the idea).
 Similar artists come from Deezer. Each part shows only when its connection is on.
 
