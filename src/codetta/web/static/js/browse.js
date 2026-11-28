@@ -26,8 +26,8 @@ export const isSearchKey = (key) => typeof key === "string" && key.startsWith(SE
 // URLs: "#mb?q=…", "#mb/artist/<id>", "#mb/rg/<id>".
 export const MBX = "\x01";
 const isMbKey = (key) => typeof key === "string" && key.startsWith(MBX);
-// Your music (yours.js) is a "path" too: YOURS + "" | "starred" | "most" | "recent" | "albums" | "songs" | "playlist:<id>".
-// URLs: "#yours", "#yours/starred", "#yours/playlist/3".
+// Your music (yours.js) is a "path" too: YOURS + "" | "starred" | "most" | "recent" | "albums" | "songs" | "genres"
+// | "playlist:<id>" | "genre:<name>". URLs: "#yours", "#yours/starred", "#yours/playlist/3", "#yours/genre/Hip%20Hop".
 export const YOURS = "\x02";
 export const isYoursKey = (key) => typeof key === "string" && key.startsWith(YOURS);
 export const mbKey = (key) => { const [kind, ...rest] = key.slice(1).split(":"); return { kind, value: rest.join(":") }; };
@@ -35,8 +35,12 @@ export const isSearch = () => isSearchKey(state.path);
 export const searchQuery = (key = state.path) => (isSearchKey(key) ? key.slice(1) : "");
 
 export function pathFromHash(hash = location.hash) {
-  const y = /^#yours(?:\/(starred|most|recent|albums|songs|playlist\/(\d+)))?\/?$/.exec(hash);
-  if (y) return y[2] ? `${YOURS}playlist:${y[2]}` : YOURS + (y[1] || "");
+  const y = /^#yours(?:\/(starred|most|recent|albums|songs|genres|playlist\/(\d+)|genre\/([^/]+)))?\/?$/.exec(hash);
+  if (y) {
+    if (y[2]) return `${YOURS}playlist:${y[2]}`;
+    if (y[3]) { try { return `${YOURS}genre:${decodeURIComponent(y[3])}`; } catch { return `${YOURS}genres`; } }
+    return YOURS + (y[1] || "");
+  }
   if (hash.startsWith("#mb?")) {
     const q = (new URLSearchParams(hash.slice(4)).get("q") || "").trim();
     return q ? MBX + "search:" + q : "";
@@ -58,6 +62,7 @@ export function pathFromHash(hash = location.hash) {
 export function hashFor(path) {
   if (isYoursKey(path)) {
     const v = path.slice(1);
+    if (v.startsWith("genre:")) return `#yours/genre/${encodeURIComponent(v.slice(6))}`;
     return v ? `#yours/${v.replace(":", "/")}` : "#yours";
   }
   if (isSearchKey(path)) return "#?q=" + encodeURIComponent(searchQuery(path));

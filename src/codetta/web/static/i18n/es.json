@@ -596,7 +596,7 @@
   "Exported covers: {n} albums": "Portadas exportadas: {n} álbumes",
   "Failed": "Falló",
   "Favourites": "Favoritas",
-  "Favourites, plays, your albums and songs, and playlists, shared with your music apps.": "Favoritos, reproducciones, tus álbumes y canciones, y listas, compartidos con tus apps de música.",
+  "Favourites, plays, your albums, songs and genres, and playlists, shared with your music apps.": "Favoritos, reproducciones, tus álbumes, canciones y géneros, y listas, compartidos con tus apps de música.",
   "Featured: songs they're on": "Colaboración: canciones en las que aparece",
   "Fields": "Campos",
   "File": "Archivo",
@@ -704,6 +704,7 @@
   "Genre": "Género",
   "Genre (community tags)": "Género (etiquetas de la comunidad)",
   "Genres": "Géneros",
+  "Genres show up here once your songs have a genre tag. Find in MusicBrainz can fill it in.": "Los géneros aparecen aquí cuando tus canciones tienen la etiqueta de género. Buscar en MusicBrainz puede rellenarla.",
   "Germany": "Alemania",
   "Get info": "Información",
   "Getting music": "Conseguir música",
@@ -974,6 +975,7 @@
   "More tools for these songs": "Más herramientas para estas canciones",
   "More tools for this folder": "Más herramientas para esta carpeta",
   "Most played": "Más escuchadas",
+  "Most songs first": "Primero los que tienen más canciones",
   "Mount slskd's downloads folder into Codetta at /inbox and choose it as the inbox (Inbox button), so downloads arrive there.": "Monta la carpeta de descargas de slskd en Codetta como /inbox y elígela como bandeja de entrada (botón Bandeja de entrada), para que las descargas lleguen ahí.",
   "Move": "Mover",
   "Move filed albums into your library": "Mover los álbumes archivados a tu biblioteca",
@@ -1093,6 +1095,7 @@
   "No profile picture": "Sin foto de perfil",
   "No releases found. Try fewer words, or paste the release link from musicbrainz.org.": "No se encontraron lanzamientos. Prueba con menos palabras, o pega el enlace del lanzamiento de musicbrainz.org.",
   "No releases published yet": "Aún no hay versiones publicadas",
+  "No songs have that genre any more": "Ya no hay canciones con ese género",
   "No such audio file": "No existe ese archivo de audio",
   "No such audio file: {path}": "No existe ese archivo de audio: {path}",
   "No such file": "No existe ese archivo",
@@ -1714,6 +1717,7 @@
   "The fingerprint tool (fpcalc) isn't installed on this server": "La herramienta de huellas (fpcalc) no está instalada en este servidor",
   "The fingerprint tool (fpcalc) isn't installed on this server. It's included in the Docker image; elsewhere install Chromaprint.": "La herramienta de huellas (fpcalc) no está instalada en este servidor. Viene en la imagen de Docker; en otros sitios instala Chromaprint.",
   "The fingerprint tool isn't installed on this server (fpcalc, from Chromaprint; it's included in the Docker image).": "La herramienta de huellas no está instalada en este servidor (fpcalc, de Chromaprint; viene en la imagen de Docker).",
+  "The first {x} of {x2} songs": "Las primeras {x} de {x2} canciones",
   "The first {x} of {x2} songs. Search to find the others.": "Las primeras {x} de {x2} canciones. Busca para encontrar las demás.",
   "The folder new music lands in (downloads, rips). Codetta finds each album on MusicBrainz and files it into your music folder.": "La carpeta donde llega la música nueva (descargas, copias de CD). Codetta busca cada álbum en MusicBrainz y lo archiva en tu carpeta de música.",
   "The image is empty": "La imagen está vacía",
@@ -2390,6 +2394,10 @@
   "cover": [
    "portada",
    "portadas"
+  ],
+  "genre": [
+   "género",
+   "géneros"
   ]
  }
 }

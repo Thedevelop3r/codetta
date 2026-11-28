@@ -2,6 +2,10 @@
 
 All notable changes to Codetta. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Genres in Your music:** after Albums and Songs, Your music now has your genres, the ones with the most songs first, each on its own coloured tile with one of its album covers. Tap a genre for its albums and all its songs, ready to play, select or edit, or use **See all** for every genre. "Hip Hop" and "hip hop" count as one, and a song tagged with several genres shows up in each.
+
 ## 0.15.5 (2026-11-28)
 
 Release type, label and catalog number for file and folder names.

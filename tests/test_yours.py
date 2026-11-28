@@ -121,3 +121,35 @@ def test_albums_and_songs_are_only_the_tagged_ones(tmp_path):
         songs = c.get("/api/yours", params={"view": "songs"}).json()
         assert songs["total"] == 4 and {t["tags"]["title"][0] for t in songs["tracks"]} == {"15 Step", "MK 1", "Hidden Place", "Loose"}
         assert all("Leftovers/untagged.flac" != t["path"] for t in songs["tracks"])
+
+
+def test_genres(tmp_path):
+    """Genres come from tagged songs: spelled differently is still one genre, a song can be in several,
+    and each genre lists its songs and the albums they're on."""
+    music = tmp_path / "music"
+    engine = MetadataEngine()
+    files = {
+        "Radiohead/In Rainbows/01.flac": {"title": "15 Step", "artist": "Radiohead", "album": "In Rainbows",
+                                          "albumartist": "Radiohead", "genre": "Alternative Rock"},
+        "Radiohead/In Rainbows/02.flac": {"title": "Bodysnatchers", "artist": "Radiohead", "album": "In Rainbows",
+                                          "albumartist": "Radiohead", "genre": "Alternative Rock; Electronic"},
+        "Björk/Vespertine/01.flac": {"title": "Hidden Place", "artist": "Björk", "album": "Vespertine",
+                                     "albumartist": "Björk", "genre": "electronic"},
+        "Loose/song.flac": {"title": "Loose", "artist": "Someone", "album": None, "albumartist": None, "genre": "Electronic"},  # a song with no album
+        "Loose/untagged.flac": {"title": None, "artist": None, "album": None, "albumartist": None, "genre": "Electronic"},  # not a tagged song: left out
+    }
+    for rel, tags in files.items():
+        (music / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(FIXTURES_DIR / "sample.flac", music / rel)
+        engine.update_tags(music / rel, tags)
+    with TestClient(create_app(Settings(music_dir=music, config_dir=tmp_path / "config", auth=False))) as c:
+        wait_for_index(c, 4)
+        d = c.get("/api/yours").json()
+        assert d["genres"] == 2 and [g["name"] for g in d["top_genres"]] == ["Electronic", "Alternative Rock"]
+        genres = c.get("/api/yours", params={"view": "genres"}).json()["genres"]
+        assert [(g["name"], g["songs"], g["albums"]) for g in genres] == [("Electronic", 3, 2), ("Alternative Rock", 2, 1)]
+        one = c.get("/api/yours", params={"view": "genre", "genre": "ELECTRONIC"}).json()
+        assert one["name"] == "Electronic" and one["total"] == 3
+        assert {t["tags"]["title"][0] for t in one["tracks"]} == {"Bodysnatchers", "Hidden Place", "Loose"}
+        assert [a["name"] for a in one["albums"]] == ["Vespertine", "In Rainbows"]
+        assert c.get("/api/yours", params={"view": "genre", "genre": "Polka"}).status_code == 404

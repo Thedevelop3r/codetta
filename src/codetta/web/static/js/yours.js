@@ -1,5 +1,5 @@
-// Your music: favourites, most and recently played, your albums and songs (only the properly tagged
-// ones), and playlists, shown like folders so playing, selecting and editing work as everywhere else. The same stars, plays and playlists your music apps
+// Your music: favourites, most and recently played, your albums, songs and genres (only the properly
+// tagged ones), and playlists, shown like folders so playing, selecting and editing work as everywhere else. The same stars, plays and playlists your music apps
 // see (kept by the server in listening.sqlite3); nothing here changes your files.
 // Part of Codetta's page; app.js is the entry point (see the note at its top).
 
@@ -10,22 +10,37 @@ import { YOURS, fold, folderCache, hashFor, loadFolder, navigate, visibleTracks 
 import { openToolsMenu, renderFolderHead, renderFolders, renderTracks } from "./tools.js";
 import { togglePlay } from "./player.js";
 
-export const yoursKey = (view = "", id = "") => YOURS + (view === "playlist" ? `playlist:${id}` : view);
-const parse = (key) => { const [view, id] = key.slice(1).split(":"); return { view: view || "", id: Number(id) || 0 }; };
+export const yoursKey = (view = "", id = "") => YOURS + (view === "playlist" || view === "genre" ? `${view}:${id}` : view);
+const parse = (key) => {
+  const at = key.indexOf(":"); // a genre's name may have ":" in it: only the first one separates
+  const view = at < 0 ? key.slice(1) : key.slice(1, at);
+  const rest = at < 0 ? "" : key.slice(at + 1);
+  return { view, id: Number(rest) || 0, genre: rest };
+};
 const crumbs = () => [{ name: "Library", path: "" }, { name: "Your music", path: YOURS }]; // a function: YOURS isn't there yet while modules load
 
 /** The folder-shaped answer browse.js shows for a Your music "path". */
 export async function fetchYours(path) {
-  const { view, id } = parse(path);
+  const { view, id, genre } = parse(path);
   if (!view) {
     const d = await api("GET", "/api/yours");
     yours.summary = d;
     return { path, name: "Your music", breadcrumbs: crumbs(), folders: [], tracks: [], skipped: 0, yours: { view: "", ...d } };
   }
-  const d = await api("GET", `/api/yours?view=${encodeURIComponent(view)}${view === "playlist" ? `&id=${id}` : ""}`);
+  const extra = view === "playlist" ? `&id=${id}` : view === "genre" ? `&genre=${encodeURIComponent(genre)}` : "";
+  const d = await api("GET", `/api/yours?view=${encodeURIComponent(view)}${extra}`);
   if (view === "albums") {
     return { path, name: d.name, breadcrumbs: [...crumbs(), { name: d.name, path }], folders: [], tracks: [], skipped: 0,
       yours: { view, albums: d.albums } };
+  }
+  if (view === "genres") {
+    return { path, name: d.name, breadcrumbs: [...crumbs(), { name: d.name, path }], folders: [], tracks: [], skipped: 0,
+      yours: { view, genres: d.genres } };
+  }
+  if (view === "genre") {
+    const all = yoursKey("genres");
+    return { path, name: d.name, breadcrumbs: [...crumbs(), { name: "Genres", path: all }, { name: d.name, path }], folders: [],
+      tracks: d.tracks, skipped: 0, yours: { view, genre: d.name, albums: d.albums, plays: d.plays, starred: d.starred, total: d.total } };
   }
   return { path, name: d.name, breadcrumbs: [...crumbs(), { name: d.name, path }], folders: [], tracks: d.tracks, skipped: 0,
     yours: { view, id, plays: d.plays, starred: d.starred, total: d.total } };
@@ -54,7 +69,17 @@ export function yoursHead(f) {
   if (!y.view) {
     return h("div", { class: "yours-head" },
       h("h1", {}, "Your music"),
-      h("p", {}, "Favourites, plays, your albums and songs, and playlists, shared with your music apps."));
+      h("p", {}, "Favourites, plays, your albums, songs and genres, and playlists, shared with your music apps."));
+  }
+  if (y.view === "genres") {
+    const n = y.genres.length;
+    return h("div", { class: "yours-head" }, h("h1", {}, f.name), h("p", {}, n ? plural(n, "genre") : NO_GENRES));
+  }
+  if (y.view === "genre") {
+    const n = f.tracks.length;
+    const songs = y.total > n ? `The first ${n.toLocaleString()} of ${y.total.toLocaleString()} songs` : plural(n, "song");
+    return h("div", { class: "yours-head" }, h("h1", { dir: "auto", translate: "no" }, f.name),
+      h("p", {}, y.albums.length ? `${songs} · ${plural(y.albums.length, "album")}` : songs));
   }
   if (y.view === "albums" || y.view === "songs") {
     const n = y.view === "albums" ? y.albums.length : f.tracks.length;
@@ -88,6 +113,7 @@ export function yoursHead(f) {
 
 const NO_ALBUMS = "Albums show up here once their songs have an album title and an album artist. Find in MusicBrainz fills those in.";
 const NO_SONGS = "Songs show up here once they have a title and an artist.";
+const NO_GENRES = "Genres show up here once your songs have a genre tag. Find in MusicBrainz can fill it in.";
 const VIEW_KEYS = { albums: "codetta-yours-albums", songs: "codetta-yours-songs" };
 
 /** "grid" or "list" for Albums or Songs (this browser remembers it). Albums start as a grid, songs as a list. */
@@ -148,6 +174,41 @@ const songRow = (t, list) => h("button", { class: "yours-row yours-song", type: 
     h("span", { class: "yours-row-meta", dir: "auto", translate: "no" }, songMeta(t))),
   h("span", { class: "yours-row-end" }, t.duration ? fmtDuration(t.duration) : ""));
 
+/** A genre: a coloured tile with its name, and one of its albums' covers tipped into the corner, so
+ * genres don't look like albums. The server picks the colour (neighbours in the list always differ). */
+const genreCard = (g) => {
+  const cover = (g.covers || [])[0];
+  return h("a", { class: "folder yours-card yours-genre", href: hashFor(yoursKey("genre", g.name)),
+    "data-path": yoursKey("genre", g.name), title: g.name },
+    h("span", { class: "folder-cover genre-tile", "data-tone": String(g.tone ?? 0) },
+      h("span", { class: "genre-name", dir: "auto", translate: "no" }, g.name),
+      cover ? h("img", { class: "genre-art", src: `/api/art?path=${encodeURIComponent(cover.path)}${cover.hash ? `&v=${cover.hash}` : ""}`,
+        alt: "", loading: "lazy", decoding: "async", onerror: (e) => e.currentTarget.remove() }) : null),
+    h("span", { class: "folder-text" },
+      h("span", { class: "folder-meta" }, g.albums ? `${plural(g.songs, "song")} · ${plural(g.albums, "album")}` : plural(g.songs, "song"))));
+};
+
+/** The overview's Genres: the biggest first, See all for every one. */
+function genreSection(count, items) {
+  return h("section", { class: "yours-sec" },
+    h("div", { class: "yours-sec-head" },
+      h("h2", {}, "Genres"),
+      count ? h("span", { class: "yours-sec-count" }, plural(count, "genre")) : null,
+      h("span", { class: "spacer" }),
+      count ? h("a", { class: "yours-all", href: hashFor(yoursKey("genres")) }, "See all") : null),
+    count ? h("p", { class: "yours-sec-sub" }, "Most songs first") : null,
+    count ? h("div", { class: "yours-shelf" }, items.map(genreCard)) : h("p", { class: "hint yours-empty" }, NO_GENRES));
+}
+
+/** One genre's page: its albums on a shelf (the songs are ordinary rows below). */
+export function renderYoursGenre(f) {
+  const q = fold(state.filter);
+  const albums = q ? f.yours.albums.filter((a) => fold(`${a.name} ${a.artist} ${a.year || ""}`).includes(q)) : f.yours.albums;
+  setKids(els.folders, albums.length ? h("section", { class: "yours-sec" },
+    h("div", { class: "yours-sec-head" }, h("h2", {}, "Albums"), h("span", { class: "yours-sec-count" }, plural(albums.length, "album"))),
+    h("div", { class: "yours-shelf yours-genre-albums" }, albums.map(albumCard))) : null);
+}
+
 /** One part of the overview: a title, how many, See all and the toggle on one line, then a few of the newest. */
 function section(kind, title, count, items, empty) {
   const grid = yoursView(kind) === "grid";
@@ -167,6 +228,14 @@ function section(kind, title, count, items, empty) {
 /** Albums, or songs as cards: the "See all" pages (songs as a list are ordinary track rows). */
 export function renderYoursLibrary(f) {
   const y = f.yours;
+  if (y.view === "genres") {
+    const q = fold(state.filter);
+    const genres = q ? y.genres.filter((g) => fold(g.name).includes(q)) : y.genres;
+    els.folders.classList.add("yours-grid");
+    els.folders.classList.remove("yours-list");
+    drawInBatches(els.folders, genres, genreCard);
+    return;
+  }
   if (y.view === "albums") {
     const q = fold(state.filter);
     const albums = q ? y.albums.filter((a) => fold(`${a.name} ${a.artist} ${a.year || ""}`).includes(q)) : y.albums;
@@ -195,6 +264,7 @@ export function renderYoursBody(f) {
       tile("recent", "Recently played", "undo", y.played ? "The last 100" : "Nothing yet")),
     section("albums", "Albums", y.albums || 0, y.recent_albums || [], NO_ALBUMS),
     section("songs", "Songs", y.songs || 0, y.recent_songs || [], NO_SONGS),
+    genreSection(y.genres || 0, y.top_genres || []),
     h("div", { class: "yours-pl-head" }, h("h2", {}, "Playlists"),
       h("button", { class: "btn small", type: "button", onclick: () => newPlaylist([]) }, icon("plus"), "New playlist")),
     y.playlists.length ? h("div", { class: "yours-playlists" }, y.playlists.map((p) => h("a", {

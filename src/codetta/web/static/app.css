@@ -3492,6 +3492,24 @@ button.yours-card { font: inherit; color: inherit; text-align: start; cursor: po
 @media (hover: hover) { .yours-song:hover .yours-play { opacity: 1; } }
 .yours-song:focus-visible .yours-play { opacity: 1; }
 
+/* Genres: a coloured tile with the name, and an album cover tipped into the corner (not an album). */
+.yours-genre .genre-tile { position: relative; overflow: hidden; display: block; aspect-ratio: 1; border-radius: 6px;
+  background: var(--tone); }
+.genre-tile[data-tone="0"] { --tone: #b4485c; } .genre-tile[data-tone="1"] { --tone: #c2643a; }
+.genre-tile[data-tone="2"] { --tone: #a07c1e; } .genre-tile[data-tone="3"] { --tone: #5a8a3a; }
+.genre-tile[data-tone="4"] { --tone: #2f8a74; } .genre-tile[data-tone="5"] { --tone: #2f7a9e; }
+.genre-tile[data-tone="6"] { --tone: #4a62b8; } .genre-tile[data-tone="7"] { --tone: #7354b0; }
+.genre-tile[data-tone="8"] { --tone: #9c4a9a; } .genre-tile[data-tone="9"] { --tone: #5b6472; }
+.folder .genre-tile .genre-name { position: absolute; inset: 12px 12px auto 12px; z-index: 1; color: #fff; font-size: 19px; font-weight: 800;
+  line-height: 1.12; letter-spacing: -0.01em; white-space: normal; text-overflow: clip; overflow-wrap: break-word; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.25);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.yours-genre .genre-tile .genre-art { position: absolute; right: -10%; bottom: -6%; width: 62%; height: 62%; object-fit: cover; border-radius: 4px;
+  transform: rotate(22deg); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); transition: transform var(--dur) var(--ease-out); }
+@media (hover: hover) { .yours-genre:hover .genre-tile .genre-art { transform: rotate(16deg) scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .yours-genre .genre-tile .genre-art { transition: none; } }
+@media (max-width: 760px) { .folder .genre-tile .genre-name { font-size: 17px; inset: 10px 10px auto 10px; } }
+.folders.yours-host:has(.yours-genre-albums) { margin-bottom: 4px; }
+
 /* ---- Phones: a pill at the bottom for Library, Your music and the inbox ---- */
 .tabbar { display: none; }
 @media (max-width: 760px) {

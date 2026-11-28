@@ -216,7 +216,7 @@ Connections links it in a minute, with nothing to copy.
 Running your own MusicBrainz mirror? Point `CODETTA_MUSICBRAINZ_URL` at it and
 lookups stay on your network with no rate limit.
 
-## Your music: favourites, plays and playlists
+## Your music: favourites, plays, genres and playlists
 
 **Your music** (the heart in the top bar, or the pill at the bottom of a phone)
 has your **Favourites**, **Most played**, **Recently played** and your
@@ -227,6 +227,13 @@ playlist, or to make a new one; inside a playlist, Add to… can also take songs
 out, and **Reorder** lets you drag songs into a new order (or move them with the
 arrow keys). Each list plays, selects and edits like any folder. None of this touches
 your files: it's kept in `listening.sqlite3` in the config folder.
+
+**Genres** gathers your songs by their genre tag, the genres with the most songs
+first, each on a coloured tile. "Hip Hop" and "hip hop" count as one genre, and a
+song tagged with several genres (like `Rock; Electronic`) is in each of them.
+Tap a genre for its albums and every song in it, ready to play, select or edit.
+**See all** lists every genre. Genres show up once songs have a title, an artist
+and a genre tag; **Find in MusicBrainz** can fill those in.
 
 On a phone, Library, Your music and the inbox sit in a pill at the bottom of
 the screen, like an iPhone app, which leaves the top bar for search, the tag

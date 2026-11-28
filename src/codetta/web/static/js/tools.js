@@ -20,7 +20,7 @@ import { openFromNames } from "./fromnames.js";
 import { openTracklist } from "./tracklist.js";
 import { openCoverExport } from "./coverexport.js";
 import { artistButton, artistHead } from "./artists.js";
-import { renderYoursBody, renderYoursLibrary, reorderGrip, yoursHead, yoursView } from "./yours.js";
+import { renderYoursBody, renderYoursGenre, renderYoursLibrary, reorderGrip, yoursHead, yoursView } from "./yours.js";
 import { openCoverView } from "./coverview.js";
 
 /** The album's cover at its own shape: square, taller (an obi, a cassette J-card) or wider (a long sleeve).
@@ -520,11 +520,12 @@ export function renderFolders() {
   els.foldersHead.hidden = true;
   els.folders.classList.toggle("mbx-host", !!state.folder?.mb);
   if (state.folder?.mb) { renderMbBody(state.folder); return; }
-  const overview = !!state.folder?.yours && !state.folder.yours.view;
-  els.folders.classList.toggle("yours-host", overview);
-  if (overview) { els.folders.classList.remove("as-list"); renderYoursBody(state.folder); return; }
   const yv = state.folder?.yours?.view;
-  const shelf = yv === "albums" || (yv === "songs" && yoursView("songs") === "grid");
+  const overview = !!state.folder?.yours && !yv;
+  els.folders.classList.toggle("yours-host", overview || yv === "genre");
+  if (overview) { els.folders.classList.remove("as-list"); renderYoursBody(state.folder); return; }
+  if (yv === "genre") { els.folders.classList.remove("as-list", "yours-lib", "yours-grid", "yours-list"); renderYoursGenre(state.folder); return; }
+  const shelf = yv === "albums" || yv === "genres" || (yv === "songs" && yoursView("songs") === "grid");
   els.folders.classList.toggle("yours-lib", shelf);
   if (!shelf) els.folders.classList.remove("yours-grid", "yours-list");
   if (shelf) { els.folders.classList.remove("as-list"); renderYoursLibrary(state.folder); return; }
@@ -582,6 +583,7 @@ export function renderTracks() {
   if (f.yours?.view === "songs" && yoursView("songs") === "grid") { els.tracks.replaceChildren(); return; } // drawn as cards
   const tracks = visibleTracks();
   if (!f.search && !f.mb && !f.yours && tracks.length) sectionHead(els.tracksHead, "Tracks", plural(tracks.length, "track"));
+  if (f.yours?.view === "genre" && tracks.length) sectionHead(els.tracksHead, "Songs", plural(tracks.length, "song"));
 
   if (!f.tracks.length && f.search) {
     els.tracks.replaceChildren();

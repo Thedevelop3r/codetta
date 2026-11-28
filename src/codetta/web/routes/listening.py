@@ -56,7 +56,38 @@ def tagged_library(cat) -> dict:
             t = s.track.get("tags") or {}
             if _first(t, "title") and _first(t, "artist"):
                 songs.append(s)
-    return {"albums": albums, "songs": songs}
+    return {"albums": albums, "songs": songs, **_genres(albums, songs)}
+
+
+def _genres(albums: list[dict], songs: list) -> dict:
+    """Your music's Genres, from the properly tagged songs: each genre with its songs and the albums
+    they're on. "Hip Hop" and "hip hop" are one genre, named the way most songs spell it."""
+    from codetta.core.subsonic import _split, sfold
+
+    by_id = {a["id"]: a for a in albums}
+    groups: dict[str, dict] = {}
+    for s in songs:
+        tags = s.track.get("tags") or {}
+        values = tags.get("genre") or []
+        for g in _split(values if isinstance(values, list) else [values]):
+            key = g.casefold()
+            grp = groups.setdefault(key, {"spellings": Counter(), "songs": [], "albums": Counter()})
+            grp["spellings"][g] += 1
+            grp["songs"].append(s)
+            if s.album_id in by_id:
+                grp["albums"][s.album_id] += 1
+    genres, songs_of, albums_of = [], {}, {}
+    for key, grp in groups.items():
+        name = grp["spellings"].most_common(1)[0][0]
+        on = [by_id[aid] for aid, _ in grp["albums"].most_common()]
+        covers = [a["cover"] for a in on if a["cover"]][:4]
+        genres.append({"name": name, "key": key, "songs": len(grp["songs"]), "albums": len(on), "covers": covers})
+        songs_of[key] = grp["songs"]
+        albums_of[key] = sorted(on, key=lambda a: (sfold(a["artist"]), a["year"] or 0, sfold(a["name"])))
+    genres.sort(key=lambda g: (-g["songs"], sfold(g["name"])))
+    for i, g in enumerate(genres):
+        g["tone"] = i % 10  # the page's colour for it: neighbours always differ
+    return {"genres": genres, "genre_songs": songs_of, "genre_albums": albums_of}
 
 
 def song_out(s) -> dict:
@@ -180,7 +211,7 @@ def register(app, shared) -> None:
         try:
             cat = shared.music_catalog.get()
         except Exception:  # noqa: BLE001 - Your music still shows lists and playlists
-            return {"albums": [], "songs": []}
+            return {"albums": [], "songs": [], "genres": [], "genre_songs": {}, "genre_albums": {}}
         if memo.get("cat") is not cat:
             memo["cat"], memo["lib"] = cat, tagged_library(cat)
         return memo["lib"]
@@ -193,20 +224,34 @@ def register(app, shared) -> None:
                 "playlists": lists}
 
     @app.get("/api/yours")
-    def yours(view: str = Query("", max_length=20), id: int = Query(0, ge=0)) -> dict:
+    def yours(view: str = Query("", max_length=20), id: int = Query(0, ge=0),
+              genre: str = Query("", max_length=300)) -> dict:
         """Your music: the overview (counts and playlists), or one list as tracks: "starred",
-        "most" (played), "recent" (played) or "playlist" (``id``)."""
+        "most" (played), "recent" (played), "playlist" (``id``), "genres", or one "genre" (``genre``)."""
         shared.require_library()
         songs = listening.marks().get("s", {})
-        if view in ("", "albums", "songs"):
+        if view in ("", "albums", "songs", "genres", "genre"):
             lib = library_now()
             if view == "":
                 newest = sorted(lib["songs"], key=lambda s: -s.mtime)[:PREVIEW]
                 return {**summary(), "albums": len(lib["albums"]), "songs": len(lib["songs"]),
                         "recent_albums": sorted(lib["albums"], key=lambda a: -a["added"])[:PREVIEW],
-                        "recent_songs": [song_out(s) for s in newest]}
+                        "recent_songs": [song_out(s) for s in newest],
+                        "genres": len(lib["genres"]), "top_genres": lib["genres"][:PREVIEW]}
             if view == "albums":
                 return {"name": "Albums", "albums": lib["albums"], "tracks": []}
+            if view == "genres":
+                return {"name": "Genres", "genres": lib["genres"], "tracks": []}
+            if view == "genre":
+                key = genre.strip().casefold()
+                match = next((g for g in lib["genres"] if g["key"] == key), None)
+                if match is None:
+                    raise HTTPException(404, "No songs have that genre any more")
+                found = lib["genre_songs"][key]
+                shown = found[:SONGS_MAX]
+                return {"name": match["name"], "albums": lib["genre_albums"][key], "tracks": [song_out(s) for s in shown],
+                        "total": len(found), "plays": {s.path: songs[s.path].plays for s in shown if s.path in songs},
+                        "starred": [s.path for s in shown if s.path in songs and songs[s.path].starred]}
             shown = lib["songs"][:SONGS_MAX]
             return {"name": "Songs", "tracks": [song_out(s) for s in shown], "total": len(lib["songs"]),
                     "plays": {s.path: songs[s.path].plays for s in shown if s.path in songs},
