@@ -448,6 +448,13 @@ class FavouriteIn(BaseModel):
     on: bool = True
 
 
+class GenreRenameIn(BaseModel):
+    """Rename a genre on every song that has it (or merge it into another). ``dry_run``: only count."""
+    name: str = Field(min_length=1, max_length=300)
+    new_name: str = Field(max_length=300)
+    dry_run: bool = True
+
+
 class HeartsIn(BaseModel):
     """Which of these artists (by name), album folders and songs (paths) are favourites, for the hearts on screen."""
     artists: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=2000)

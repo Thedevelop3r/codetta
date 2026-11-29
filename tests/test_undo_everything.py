@@ -39,6 +39,15 @@ def _stray(c):
     c.engine.update_tags(c.music / _files(c)[0], {"albumartist": "Someone Else", "date": "1999", "label": "Odd Label"})
 
 
+def _index_ready(c):
+    """Renaming a genre finds its songs in the search index, which reads the files in the background."""
+    import time
+    for _ in range(200):
+        if c.post("/api/genres/rename", json={"name": "Rock", "new_name": "Alt Rock"}).status_code != 409:
+            return
+        time.sleep(0.05)
+
+
 # (name, how to set the stage first or None, the request: method, url or a function of the client, body)
 STEPS = [
     ("edit tags", None, ("PATCH", "/api/tracks", lambda c: {"paths": _files(c), "changes": {
@@ -46,6 +55,7 @@ STEPS = [
     ("add a cover", None, ("ART", None, None)),
     ("remove the cover", _put_art, ("DELETE", lambda c: f"/api/art?{_art_query(c)}", None)),
     ("find & replace", None, ("POST", "/api/tracks/replace", {"folder": F, "find": "song", "replace": "tune", "dry_run": False})),
+    ("rename a genre", _index_ready, ("POST", "/api/genres/rename", {"name": "Rock", "new_name": "Alt Rock", "dry_run": False})),
     ("match album tags", _stray, ("POST", "/api/tags/match", lambda c: {"paths": _files(c)[:1], "dry_run": False})),
     ("wipe all tags", None, ("POST", "/api/tags/wipe", {"folder": F, "dry_run": False})),
     ("change case", None, ("POST", "/api/actions/tagtools.case/run",

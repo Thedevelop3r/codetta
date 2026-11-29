@@ -4,6 +4,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 
 ## Unreleased
 
+- **Rename or merge a genre:** **Rename** on a genre's page changes its name on every song that has it, in one go. As you type, it shows how many songs change, and if the new name is a genre you already have ("Hip-Hop" into "Hip Hop"), the two become one. Only that genre changes: a song's other genres stay as they are, and "Experimental Hip-Hop" is left alone. Activity can undo it.
 - **Sort genres:** **Sort by** next to Genres (in Your music and on See all) sorts them by **Most songs** (still the default), **A to Z** or **Most played** (how often their songs were played), and the button beside it turns the order round: fewest songs, Z to A or least played first. The button shows the chosen sort's mark, and this browser remembers your choice.
 - **Fix: menus on phones ran under the bottom pill:** a long menu, like an album's **⋯**, hid its last items behind Library · Your music · Inbox. Menus now stop above the pill and scroll.
 - **Fix: a song's heart was small to tap on phones.** It now has a finger-sized target, without making rows taller.

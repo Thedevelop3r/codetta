@@ -90,6 +90,9 @@ export function yoursHead(f) {
     const songs = y.total > n ? `The first ${n.toLocaleString()} of ${y.total.toLocaleString()} songs` : plural(n, "song");
     return h("div", { class: "yours-head" }, h("h1", { dir: "auto", translate: "no" }, f.name),
       h("p", {}, y.albums.length ? `${songs} · ${plural(y.albums.length, "album")}` : songs),
+      h("div", { class: "yours-tools" },
+        h("button", { class: "btn", type: "button", title: "Rename this genre on every song, or merge it into another",
+          onclick: (e) => renameGenre(f.name, e.currentTarget) }, icon("rename"), "Rename")),
       genreBio(f.name));
   }
   if (y.view === "albums" || y.view === "songs") {
@@ -308,6 +311,63 @@ const genreCard = (g) => {
     h("span", { class: "folder-text" },
       h("span", { class: "folder-meta" }, g.albums ? `${plural(g.songs, "song")} · ${plural(g.albums, "album")}` : plural(g.songs, "song"))));
 };
+
+// ---- Renaming a genre (or merging it into another) ---------------------------------------------------
+
+/** Rename a genre on every song that has it. Typing shows how many songs change, and whether the new
+ * name is a genre that already exists (then the two become one). Undoable from Activity. */
+async function renameGenre(name, button) {
+  const input = h("input", { type: "text", value: name, maxlength: "200", autocomplete: "off", spellcheck: "false", dir: "auto" });
+  const note = h("p", { class: "hint rename-genre-note", "aria-live": "polite" });
+  let timer = null, last = null;
+  const preview = async () => {
+    const want = input.value.trim();
+    const ok = $("#confirm-ok");
+    if (!want || want === name) { note.textContent = ""; ok.disabled = !want || want === name; return; }
+    try {
+      const d = await api("POST", "/api/genres/rename", { name, new_name: want });
+      if (input.value.trim() !== want) return; // typed on meanwhile
+      last = d;
+      note.replaceChildren(...[h("strong", {}, `${plural(d.songs, "song")}: “${name}” → “${d.name}”`),
+        d.merging ? h("span", {}, ` ${tr("“{x}” already has {n}: they'll become one genre.", { x: d.name, n: plural(d.merging, "song") })}`) : null]
+        .filter(Boolean));
+      ok.disabled = !d.songs;
+      ok.textContent = tr(d.merging ? "Merge" : "Rename");
+    } catch (err) { note.textContent = err.message; ok.disabled = true; }
+  };
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(preview, 250); });
+  setTimeout(() => { input.focus(); input.select(); }, 80);
+  const confirmed = await ask({ title: "Rename genre",
+    message: "Every song with this genre gets the new name. Their other genres stay as they are, and Activity can undo it.",
+    details: h("div", {}, h("label", { class: "field" }, h("span", { class: "field-label" }, "New name"), input), note),
+    confirmLabel: "Rename" });
+  clearTimeout(timer);
+  $("#confirm-ok").disabled = false;
+  const want = input.value.trim();
+  if (!confirmed || !want || want === name) return;
+  button.disabled = true;
+  button.textContent = tr("Renaming…");
+  try {
+    const d = await api("POST", "/api/genres/rename", { name, new_name: want, dry_run: false });
+    toast(d.failed ? `${plural(d.changed, "song")} renamed, ${d.failed} couldn't be changed`
+      : (last?.merging ? `Merged into “${d.name}”: ${plural(d.changed, "song")}` : `Renamed “${name}” to “${d.name}”: ${plural(d.changed, "song")}`),
+    d.failed ? "error" : "success");
+    // Your music reads the files again in a moment: wait until it lists the new name and not the old one.
+    const caughtUp = (list) => list.some((g) => g.name.toLowerCase() === d.name.toLowerCase())
+      && (name.toLowerCase() === d.name.toLowerCase() || !list.some((g) => g.name.toLowerCase() === name.toLowerCase()));
+    for (let i = 0; i < 30; i++) {
+      try { if (caughtUp((await api("GET", "/api/yours?view=genres")).genres)) break; } catch { /* try again */ }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    changed(null, { reload: false });
+    navigate(yoursKey("genre", d.name));
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    button.disabled = false;
+    setKids(button, icon("rename"), tr("Rename"));
+  }
+}
 
 // ---- Sorting genres: Most songs (the default), A to Z or Most played, and the other way round ----------
 

@@ -207,3 +207,38 @@ def test_favourite_artists_and_albums(tagged):
     assert fav(kind="album", folder="Björk").status_code == 404
     assert fav(kind="artist", name="  ").status_code == 422
     assert fav(kind="playlist", name="x").status_code == 422
+
+
+def test_rename_a_genre(tmp_path):
+    """Rename or merge a genre on every song that has it; only that genre changes; undo puts it back."""
+    music = tmp_path / "music"
+    engine = MetadataEngine()
+    files = {
+        "A/One/01.flac": {"title": "One", "artist": "A", "album": "One", "albumartist": "A", "genre": "Hip-Hop"},
+        "A/One/02.flac": {"title": "Two", "artist": "A", "album": "One", "albumartist": "A", "genre": ["Trap; hip-hop"]},
+        "B/Two/01.flac": {"title": "Three", "artist": "B", "album": "Two", "albumartist": "B", "genre": ["Hip Hop", "Hip-Hop"]},
+        "B/Two/02.flac": {"title": "Four", "artist": "B", "album": "Two", "albumartist": "B", "genre": "Experimental Hip-Hop"},
+        "C/Three/01.flac": {"title": "Five", "artist": "C", "album": "Three", "albumartist": "C", "genre": "Hip Hop"},
+    }
+    for rel, tags in files.items():
+        (music / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(FIXTURES_DIR / "sample.flac", music / rel)
+        engine.update_tags(music / rel, tags)
+    genre = lambda rel: engine.load_metadata(music / rel).tags.get("genre")  # noqa: E731
+    with TestClient(create_app(Settings(music_dir=music, config_dir=tmp_path / "config", auth=False))) as c:
+        wait_for_index(c, 5)
+        preview = c.post("/api/genres/rename", json={"name": "Hip-Hop", "new_name": "  Hip   Hop "}).json()
+        assert (preview["name"], preview["songs"], preview["merging"]) == ("Hip Hop", 3, 2)  # 3 change; 2 already had Hip Hop
+        assert genre("A/One/01.flac") == ["Hip-Hop"]  # a preview writes nothing
+        done = c.post("/api/genres/rename", json={"name": "Hip-Hop", "new_name": "Hip Hop", "dry_run": False}).json()
+        assert done["changed"] == 3 and done["failed"] == 0
+        assert genre("A/One/01.flac") == ["Hip Hop"]
+        assert genre("A/One/02.flac") == ["Trap; Hip Hop"]
+        assert genre("B/Two/01.flac") == ["Hip Hop"]  # had both: now one
+        assert genre("B/Two/02.flac") == ["Experimental Hip-Hop"]  # a different genre
+        entry = c.get("/api/activity", params={"limit": 1}).json()[0]
+        assert "Merged genre “Hip-Hop” into “Hip Hop”" in entry["message"] and entry["can_undo"]
+        assert c.post(f"/api/activity/{entry['id']}/undo").status_code == 200
+        assert genre("B/Two/01.flac") == ["Hip Hop", "Hip-Hop"] and genre("A/One/02.flac") == ["Trap; hip-hop"]
+        assert c.post("/api/genres/rename", json={"name": "Polka", "new_name": "Folk"}).status_code == 404
+        assert c.post("/api/genres/rename", json={"name": "Hip-Hop", "new_name": "Rap; Trap"}).status_code == 422

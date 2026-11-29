@@ -10,7 +10,7 @@ from fastapi import HTTPException, Query
 from codetta.core.library import LibraryPathError
 from codetta.core.listenbrainz import ListenBrainzError, Scrobbler
 from codetta.core.listening import Listening, moves_in
-from codetta.web.common import VERSION, FavouriteIn, HeartsIn, ListenBrainzIn, PlayedIn, PlaylistChangeIn, PlaylistIn, StarIn
+from codetta.web.common import VERSION, FavouriteIn, GenreRenameIn, HeartsIn, ListenBrainzIn, PlayedIn, PlaylistChangeIn, PlaylistIn, StarIn
 
 LIST_SIZE = 100  # most played / recently played
 SONGS_MAX = 10_000  # Your music → Songs lists this many at most (search finds the rest)
@@ -369,6 +369,61 @@ def register(app, shared) -> None:
         return {"artists": [n for n in body.artists if n.strip() and on(artists.get(artist_id(n.strip())))],
                 "albums": {f: any(on(albums.get(i)) for i in by_folder[f]) for f in body.folders if f in by_folder},
                 "songs": [p for p in body.songs if on(songs.get(p))]}
+
+    apply_per_file = shared.later("apply_per_file")  # routes/activity.py
+
+    @app.post("/api/genres/rename")
+    def rename_genre(body: GenreRenameIn) -> dict:
+        """Rename a genre on every song in the library that has it, or merge it into a genre that
+        already exists. Only that genre changes in each song's tag. ``dry_run`` (the default) counts
+        the songs; otherwise it writes, as one undoable Activity entry."""
+        from codetta.core.genres import check_name, rename_in
+        from codetta.core.subsonic import _split
+
+        shared.require_library()
+        try:
+            new = check_name(body.new_name)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        old = body.name.strip()
+        if not shared.lib_index.status().ready:
+            raise HTTPException(409, "Codetta is still reading your library. Try again in a moment.")
+        plan, examples = {}, []
+        for path, track in shared.lib_index.iter_tracks():
+            values = (track.get("tags") or {}).get("genre") or []
+            values = values if isinstance(values, list) else [values]
+            renamed = rename_in(values, old, new)
+            if renamed is not None and renamed != values:
+                plan[path] = {"genre": renamed or None}
+                if len(examples) < 5:
+                    examples.append({"path": path, "old": "; ".join(values), "new": "; ".join(renamed)})
+        if not plan and old.casefold() != new.casefold():
+            raise HTTPException(404, "No songs have that genre any more.")
+        others = 0  # songs that already have the new name: they join up with the renamed ones
+        if old.casefold() != new.casefold():
+            others = sum(1 for _, track in shared.lib_index.iter_tracks()
+                         if new.casefold() in {g.casefold() for g in _split(list((track.get("tags") or {}).get("genre") or []))})
+        out = {"name": new, "songs": len(plan), "merging": others, "examples": examples}
+        if body.dry_run or not plan:
+            return out
+        # The index counted; the files themselves decide (one may have changed outside Codetta since).
+        from codetta.core.engine import MetadataError
+        from codetta.core.library import LibraryPathError as _PathError
+        for path in list(plan):
+            try:
+                values = shared.engine.load_metadata(library.resolve(path)).tags.get("genre") or []
+            except (MetadataError, _PathError, OSError):
+                continue  # apply_per_file reports it
+            renamed = rename_in(values, old, new)
+            if renamed is None or renamed == values:
+                del plan[path]
+            else:
+                plan[path] = {"genre": renamed or None}
+        if not plan:
+            return {**out, "songs": 0, "changed": 0, "failed": 0, "errors": []}
+        what = f"Merged genre “{old}” into “{new}”" if others else f"Renamed genre “{old}” to “{new}”"
+        done, failed = apply_per_file(plan, f"{what}: {len(plan)} song{'s' if len(plan) != 1 else ''}")
+        return {**out, "changed": len(done), "failed": len(failed), "errors": failed[:20]}
 
     @app.post("/api/playlists")
     def new_playlist(body: PlaylistIn) -> dict:
