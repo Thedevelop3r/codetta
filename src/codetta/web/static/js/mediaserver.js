@@ -1,4 +1,4 @@
-// Music server: Navidrome (or any Subsonic server), Jellyfin, Emby or Plex hears about Codetta's
+// Music server: Navidrome (or any Subsonic server), Jellyfin, Emby, Plex or Lyrion hears about Codetta's
 // changes (Settings → Music apps & server, and a setup step).
 // Part of Codetta's page; app.js is the entry point (see the note at its top).
 
@@ -10,8 +10,8 @@ import { APPS, details } from "./subsonic.js";
 
 export const server = { data: null };
 
-const KINDS = [["subsonic", "Navidrome"], ["jellyfin", "Jellyfin"], ["emby", "Emby"], ["plex", "Plex"]];
-const PLACEHOLDER = { subsonic: "http://navidrome:4533", jellyfin: "http://jellyfin:8096", emby: "http://emby:8096", plex: "http://plex:32400" };
+const KINDS = [["subsonic", "Navidrome"], ["jellyfin", "Jellyfin"], ["emby", "Emby"], ["plex", "Plex"], ["lyrion", "Lyrion"]];
+const PLACEHOLDER = { subsonic: "http://navidrome:4533", jellyfin: "http://jellyfin:8096", emby: "http://emby:8096", plex: "http://plex:32400", lyrion: "http://lyrion:9000" };
 const TOKEN_HELP = {
   jellyfin: "From Jellyfin: Dashboard → API Keys → +",
   emby: "From Emby: Settings → Advanced → API Keys → New",
@@ -57,6 +57,18 @@ function fields(d) {
   const drawSignIn = () => {
     const same = kind === (d?.kind || "subsonic");
     url.placeholder = PLACEHOLDER[kind];
+    const passwordFields = () => [
+      h("label", { class: "field" }, h("span", { class: "field-label" }, "Username"),
+        h("input", { name: "ms-user", type: "text", value: same ? d?.username || "" : "", maxlength: "200", disabled: locked.username,
+          autocomplete: "off", spellcheck: "false", autocapitalize: "off", placeholder: kind === "lyrion" ? "Only with password protection on" : "" })),
+      h("label", { class: "field" }, h("span", { class: "field-label" }, "Password"),
+        h("input", { name: "ms-password", type: "password", maxlength: "500", disabled: locked.password, autocomplete: "off",
+          placeholder: same && d?.has_password ? "Saved (type a new one to change it)" : "" }))];
+    if (kind === "lyrion") {
+      setKids(signIn, ...passwordFields(),
+        h("p", { class: "hint" }, "Leave these empty unless you turned on password protection in Lyrion (Settings → Advanced → Security). Lyrion's usual address ends in :9000."));
+      return;
+    }
     setKids(signIn, kind === "subsonic"
       ? [h("label", { class: "field" }, h("span", { class: "field-label" }, "Username"),
           h("input", { name: "ms-user", type: "text", value: d?.username || "", maxlength: "200", disabled: locked.username,
@@ -99,7 +111,8 @@ function fieldError(root) {
     }
   } else if (!input.disabled) return "Add your server's address, like http://navidrome:4533";
   const user = $('[name="ms-user"]', root);
-  if (user && !user.disabled && !user.value.trim()) return "Add the username Codetta signs in with.";
+  const kind = $('[name="ms-kind"]:checked', root)?.value || "subsonic";
+  if (user && !user.disabled && !user.value.trim() && kind === "subsonic") return "Add the username Codetta signs in with.";
   return "";
 }
 
@@ -167,7 +180,7 @@ export async function renderListenStep(form, step) {
       choice("apps", "In music apps, with Codetta as the server",
         `${APPS} play your library straight from Codetta. Apps sign in with their own password and can't change your files.`),
       choice("server", "With my own music server",
-        "Navidrome, Jellyfin, Emby or Plex. Codetta tells it when files change, so the tags you fix show up straight away."),
+        "Navidrome, Jellyfin, Emby, Plex or Lyrion. Codetta tells it when files change, so the tags you fix show up straight away."),
       choice("here", "Just here in Codetta for now", "You can set up either one later.", true)),
     serverBox, go,
     h("p", { class: "auth-foot" }, "You can change this later in Settings → Music apps & server."));

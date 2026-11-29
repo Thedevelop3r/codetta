@@ -4,8 +4,8 @@
 
 Codetta writes standard tags, stored the way MusicBrainz Picard stores them, so
 every player and server reads them: Navidrome and any Subsonic server (Gonic,
-Airsonic-Advanced, Ampache), Jellyfin, Emby, Plex, and players that read
-files straight from disk.
+Airsonic-Advanced, Ampache), Jellyfin, Emby, Plex, Lyrion Music Server, and players
+that read files straight from disk.
 
 A server shows your edits only after it scans the library again. The **Music
 server** connection asks for that scan for you.
@@ -22,6 +22,7 @@ setup.
 | **Jellyfin** | e.g. `http://jellyfin:8096` | an API key: Dashboard → API Keys → **+** |
 | **Emby** | e.g. `http://emby:8096` | an API key: Settings → Advanced → API Keys |
 | **Plex** | e.g. `http://plex:32400` | your Plex token (see below) |
+| **Lyrion Music Server** (formerly Logitech Media Server) | e.g. `http://lyrion:9000` | nothing, unless you turned on its password protection (Settings → Advanced → Security): then that username and password |
 
 Press **Save and test**. Codetta shows the server's name and version and which
 music libraries it will scan.
@@ -39,6 +40,8 @@ of the page that opens ends in `X-Plex-Token=…`; that's your token.
   minute. Servers re-read only the files that changed, so scans are quick.
 - **Music only.** Jellyfin, Emby and Plex scan only their music libraries,
   never films or shows.
+- **Lyrion** gets a rescan of new and changed files (never a wipe and
+  rebuild), and isn't asked again while it's already scanning.
 - **Scan now** in Settings → Music apps & server asks for a scan whenever you like.
 
 Most servers notice changes by themselves when the music is on a local disk.
@@ -77,15 +80,17 @@ folder, or no album artist on an album full of features.
   or set the music library to prefer embedded information.
 - **Navidrome**: nothing to change. Its watcher picks up changes on local
   disks too; the connection covers network shares and the rest.
+- **Lyrion**: nothing to change either. It reads the same tags, and the
+  connection means you don't have to wait for its scheduled rescan.
 
 ## Server settings (environment variables)
 
 | Variable | What it does |
 |---|---|
 | `CODETTA_MEDIA_SERVER` | `on`/`off`: the Music server connection (locks the switch in the app). |
-| `CODETTA_MEDIA_SERVER_KIND` | `subsonic` (Navidrome and other Subsonic servers), `jellyfin`, `emby` or `plex`. |
+| `CODETTA_MEDIA_SERVER_KIND` | `subsonic` (Navidrome and other Subsonic servers), `jellyfin`, `emby`, `plex` or `lyrion`. |
 | `CODETTA_MEDIA_SERVER_URL` | The server's address as Codetta sees it, e.g. `http://navidrome:4533`. |
-| `CODETTA_MEDIA_SERVER_USER` / `_PASSWORD` | For Subsonic servers. |
+| `CODETTA_MEDIA_SERVER_USER` / `_PASSWORD` | For Subsonic servers, and Lyrion with password protection on. |
 | `CODETTA_MEDIA_SERVER_TOKEN` | The Jellyfin/Emby API key or the Plex token. |
 
 Each one set this way is locked in the app. What you type in the app is saved

@@ -4,7 +4,7 @@
 
 **Does it work with Jellyfin, Plex or other players?**
 Yes. Codetta writes standard tags, stored the way MusicBrainz Picard stores
-them, so Navidrome, Jellyfin, Emby, Plex and any Subsonic server read them.
+them, so Navidrome, Jellyfin, Emby, Plex, Lyrion and any Subsonic server read them.
 It's tuned for Navidrome's extra fields, but nothing about it is
 Navidrome-only. Turn on the **Music server** connection and your server
 rescans after every change. See [Using Codetta with your music server](media-servers.md).

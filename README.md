@@ -164,7 +164,7 @@ results like a folder. Start with a bang to search elsewhere from the same box: 
 
 ### Fits your setup
 
-- **Music servers:** Navidrome, Subsonic servers, Jellyfin, Emby and Plex read Codetta's tags, and rescan straight after every change. [More →](docs/media-servers.md)
+- **Music servers:** Navidrome, Subsonic servers, Jellyfin, Emby, Plex and Lyrion read Codetta's tags, and rescan straight after every change. [More →](docs/media-servers.md)
 - **Lidarr:** rescans after Codetta's edits, and Codetta warns about settings that would undo them. [More →](docs/lidarr.md)
 - **Autoplay:** when an album ends, similar songs from your library keep playing, picked by AudioMuse-AI, ListenBrainz or Deezer. [More →](docs/autoplay.md)
 - **Music apps:** Symfonium, Narjo, Arpeggi, Feishin and other Subsonic apps can play your library straight from Codetta (opt-in, read-only). [More →](docs/music-apps.md)

@@ -1,4 +1,4 @@
-"""Music servers: Navidrome (Subsonic), Jellyfin, Emby and Plex hear about Codetta's changes."""
+"""Music servers: Navidrome (Subsonic), Jellyfin, Emby, Plex and Lyrion hear about Codetta's changes."""
 
 import hashlib
 import json
@@ -103,6 +103,31 @@ class FakePlex:
             self.refreshed.append(u.path)
             return 200, b""
         return 404, b""
+
+
+class FakeLyrion:
+    """Lyrion's JSON-RPC (/jsonrpc.js): open, or behind its own username and password."""
+
+    def __init__(self, protected=False, scanning=False):
+        self.protected, self.scanning = protected, scanning
+        self.commands = []
+
+    def __call__(self, method, url, headers, body):
+        import base64
+        u = urllib.parse.urlsplit(url)
+        if u.path != "/jsonrpc.js" or method != "POST":
+            return 404, b""
+        if self.protected and headers.get("Authorization") != "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode():
+            return 401, b""
+        req = json.loads(body)
+        assert req["method"] == "slim.request" and req["params"][0] == ""
+        cmd = req["params"][1]
+        self.commands.append(cmd[0])
+        if cmd[0] == "serverstatus":
+            return 200, json.dumps({"id": 1, "result": {"version": "9.0.2", "rescan": 1 if self.scanning else 0}}).encode()
+        if cmd[0] == "rescan":
+            return 200, json.dumps({"id": 1, "result": {}}).encode()
+        return 200, json.dumps({"id": 1, "result": {}}).encode()
 
 
 @pytest.fixture(autouse=True)
@@ -271,4 +296,44 @@ def test_settings_file_is_owner_only_and_env_locks_details(music, tmp_path):
     c.put("/api/connections", json={"enabled": {"mediaserver": True}})
     d = c.post("/api/mediaserver/test").json()
     assert d["check"]["ok"] and d["locked"]["token"] and d["kind"] == "plex" and TOKEN not in json.dumps(d)
+    c.__exit__(None, None, None)
+
+
+def test_lyrion_rescans_after_an_edit(music, tmp_path):
+    fake = FakeLyrion()
+    # The address of its web page, pasted as it is, and no sign-in: Lyrion is open by default.
+    c = make(music, tmp_path, fake, settings={"kind": "lyrion", "url": "http://lyrion:9000/material"})
+    d = c.get("/api/mediaserver").json()
+    assert d["check"]["ok"] and (d["check"]["name"], d["check"]["version"]) == ("Lyrion", "9.0.2")
+    edit(c)
+    assert wait_for(lambda: "rescan" in fake.commands)
+    assert c.get("/api/mediaserver").json()["last_scan"]["error"] == ""
+    c.__exit__(None, None, None)
+
+
+def test_lyrion_with_password_protection(music, tmp_path):
+    fake = FakeLyrion(protected=True)
+    c = make(music, tmp_path, fake, settings={"kind": "lyrion", "url": "lyrion:9000"})
+    assert "If it's Lyrion, its password protection is on" in c.get("/api/mediaserver").json()["check"]["error"]
+    c.put("/api/mediaserver/settings", json={"kind": "lyrion", "url": "lyrion:9000", "username": "admin", "password": PASSWORD})
+    assert c.get("/api/mediaserver").json()["check"]["ok"]
+    c.__exit__(None, None, None)
+
+
+def test_lyrion_mid_scan_isnt_asked_again(music, tmp_path):
+    fake = FakeLyrion(scanning=True)
+    c = make(music, tmp_path, fake, settings={"kind": "lyrion", "url": "lyrion:9000"})
+    assert c.post("/api/mediaserver/scan").json()["last_scan"]["error"] == ""
+    assert "rescan" not in fake.commands
+    c.__exit__(None, None, None)
+
+
+def test_something_else_at_the_address_isnt_taken_for_lyrion(music, tmp_path):
+    other = lambda method, url, headers, body: (200, b'{"hello": "not lyrion"}')  # noqa: E731
+    c = make(music, tmp_path, other, settings={"kind": "lyrion", "url": "somewhere:9000"})
+    assert "doesn't look like Lyrion" in c.get("/api/mediaserver").json()["check"]["error"]
+    c.__exit__(None, None, None)
+    missing = lambda method, url, headers, body: (404, b"")  # noqa: E731
+    c = make(music, tmp_path, missing, settings={"kind": "lyrion", "url": "jellyfin:8096"})
+    assert "No Lyrion at that address" in c.get("/api/mediaserver").json()["check"]["error"]
     c.__exit__(None, None, None)

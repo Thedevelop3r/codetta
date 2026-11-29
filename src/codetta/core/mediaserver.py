@@ -1,4 +1,4 @@
-"""Music servers: telling the user's own Navidrome, Jellyfin, Emby or Plex about Codetta's changes.
+"""Music servers: telling the user's own Navidrome, Jellyfin, Emby, Plex or Lyrion about Codetta's changes.
 
 Players read the tags Codetta writes, but only after their server rescans the library.
 Most servers notice changes by themselves when the music folder is a local disk, but not
@@ -13,6 +13,9 @@ seconds after it changes files, so edits show up in the player straight away.
 * **Jellyfin and Emby:** a refresh of the music libraries only (never films or shows),
   with an API key (Dashboard → API Keys).
 * **Plex:** a scan of the music libraries, with the server's token.
+* **Lyrion Music Server** (formerly Logitech Media Server / Squeezebox Server): ``rescan`` through its
+  JSON-RPC interface (new and changed files; never a wipe), signed in with a username and password
+  only when Lyrion's password protection is on (Settings → Advanced → Security).
 
 Scans are quick (servers only re-read files that changed), and Codetta waits for its
 changes to settle and asks at most once a minute, so a big batch of edits means one scan.
@@ -23,6 +26,7 @@ Passwords and keys are never sent back to the page.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -44,6 +48,7 @@ KINDS = {  # kind -> (name people know it by, what it signs in with)
     "jellyfin": ("Jellyfin", "token"),
     "emby": ("Emby", "token"),
     "plex": ("Plex", "token"),
+    "lyrion": ("Lyrion Music Server", "optional"),  # a username and password only when its password protection is on
 }
 SCAN_QUIET_SECONDS = 8.0  # wait for changes to settle before asking for a scan
 SCAN_GAP_SECONDS = 60.0  # and ask at most this often (one scan picks up everything since the last)
@@ -263,6 +268,52 @@ class PlexClient:
             self.call(f"/library/sections/{urllib.parse.quote(lib.id)}/refresh")
 
 
+# --- Lyrion Music Server (formerly Logitech Media Server) ----------------------------------------
+
+
+class LyrionClient:
+    """Lyrion's JSON-RPC interface (``/jsonrpc.js``): the same commands as its command line."""
+
+    def __init__(self, url: str, username: str, password: str, request: Request) -> None:
+        base = clean_url(url)
+        for tail in ("/jsonrpc.js", "/material", "/Default"):  # the address of its web page, pasted as it is
+            if base.endswith(tail):
+                base = base[: -len(tail)]
+        self.base, self.username, self.password, self.request = base, username, password, request
+
+    def call(self, *command: str | int) -> dict:
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        if self.username:
+            raw = f"{self.username}:{self.password}".encode()
+            headers["Authorization"] = "Basic " + base64.b64encode(raw).decode("ascii")
+        body = json.dumps({"id": 1, "method": "slim.request", "params": ["", list(command)]}).encode()
+        status, raw = self.request("POST", self.base + "/jsonrpc.js", headers, body)
+        if status == 401:
+            raise ServerError("The server asked for a username and password. If it's Lyrion, its password protection "
+                              "is on (Settings → Advanced → Security): add them here.")
+        if status == 404:
+            raise ServerError("No Lyrion at that address (404). Use the address you open Lyrion at, "
+                              "like http://lyrion:9000.")
+        if status >= 400:
+            raise ServerError(f"Lyrion said {status}.")
+        data = _json(raw, "Lyrion")
+        result = data.get("result") if isinstance(data, dict) else None
+        if not isinstance(result, dict):
+            raise ServerError("That doesn't look like Lyrion. Use the address you open Lyrion at, like http://lyrion:9000.")
+        return result
+
+    def info(self) -> Info:
+        r = self.call("serverstatus", 0, 0)
+        if "version" not in r:
+            raise ServerError("That doesn't look like Lyrion. Use the address you open Lyrion at, like http://lyrion:9000.")
+        return Info(name="Lyrion", version=str(r.get("version") or ""))
+
+    def scan(self) -> None:
+        if self.call("serverstatus", 0, 0).get("rescan"):
+            return  # already scanning: it will see Codetta's changes too
+        self.call("rescan")  # new and changed files only (a "wipecache" would rebuild everything)
+
+
 # --- Settings -------------------------------------------------------------------------------------
 
 
@@ -270,8 +321,8 @@ class PlexClient:
 class ServerSettings:
     kind: str = "subsonic"
     url: str = ""
-    username: str = ""  # Subsonic servers
-    password: str = ""  # Subsonic servers (their token sign-in needs the password itself)
+    username: str = ""  # Subsonic servers, and Lyrion with its password protection on
+    password: str = ""  # the same (Subsonic's token sign-in needs the password itself)
     token: str = ""  # Jellyfin/Emby API key, Plex token
 
 
@@ -312,8 +363,11 @@ class ServerStore:
     def configured(self) -> bool:
         if not self.get("url"):
             return False
-        if KINDS[self.kind][1] == "password":
+        auth = KINDS[self.kind][1]
+        if auth == "password":
             return bool(self.get("username") and self.get("password"))
+        if auth == "optional":
+            return True  # the address is enough; Lyrion says if it wants a password
         return bool(self.get("token"))
 
     def save(self) -> None:
@@ -369,12 +423,17 @@ class MediaServer:
             return SubsonicClient(s.get("url"), s.get("username"), s.get("password"), self.request)
         if kind in ("jellyfin", "emby"):
             return JellyfinClient(s.get("url"), s.get("token"), self.request, emby=kind == "emby")
+        if kind == "lyrion":
+            return LyrionClient(s.get("url"), s.get("username"), s.get("password"), self.request)
         return PlexClient(s.get("url"), s.get("token"), self.request)
 
     def check(self) -> Check:
         if not self.store.configured:
-            how = "a username and password" if KINDS[self.store.kind][1] == "password" else "its API key or token"
-            self.check_result = Check(error=f"Add your server's address and {how}.", at=time.time())
+            auth = KINDS[self.store.kind][1]
+            message = ("Add your server's address and a username and password." if auth == "password"
+                       else "Add your server's address." if auth == "optional"
+                       else "Add your server's address and its API key or token.")
+            self.check_result = Check(error=message, at=time.time())
             return self.check_result
         try:
             result = Check(ok=True, info=self.client().info(), at=time.time())

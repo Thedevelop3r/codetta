@@ -341,7 +341,7 @@ class AutoplayIn(BaseModel):
 
 
 class MediaServerSettingsIn(BaseModel):
-    kind: Literal["subsonic", "jellyfin", "emby", "plex"] = "subsonic"
+    kind: Literal["subsonic", "jellyfin", "emby", "plex", "lyrion"] = "subsonic"
     url: str = Field("", max_length=500)
     username: str = Field("", max_length=200)
     password: str | None = Field(default=None, max_length=500)  # None: keep the saved one

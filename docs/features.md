@@ -110,8 +110,8 @@ and About, and the search box finds any setting by name (try "naming"). Settings
 marked **This browser** (theme, language, Advanced, Autoplay, folder view) are
 kept in that browser only, so each device can differ; everything else applies to
 the whole server. Each online service's switch sits right above its own settings:
-ListenBrainz and AudioMuse-AI under Listening, your Navidrome, Jellyfin, Emby or
-Plex under Music apps & server, everything else under Connections.
+ListenBrainz and AudioMuse-AI under Listening, your Navidrome, Jellyfin, Emby,
+Plex or Lyrion under Music apps & server, everything else under Connections.
 
 To clear a folder completely, **More → Wipe all tags** removes every tag from its
 tracks (the audio and the cover stay). It asks twice, and Activity can undo it.
@@ -525,7 +525,7 @@ on, and it warns you when a Lidarr setting would undo your fixes. See
 ## Works with your music server
 
 Turn on the **Music server** connection for Navidrome (or any Subsonic
-server), Jellyfin, Emby or Plex, and Codetta asks the server for a quick scan
+server), Jellyfin, Emby, Plex or Lyrion, and Codetta asks the server for a quick scan
 a few seconds after it changes files, so edits show up in your player straight
 away, network shares included. Jellyfin, Emby and Plex scan only their music
 libraries. See [Using Codetta with your music server](media-servers.md).

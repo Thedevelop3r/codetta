@@ -95,7 +95,7 @@ CONNECTIONS: tuple[Connection, ...] = (
     ),
     Connection(
         "mediaserver", "Music server",
-        "Your Navidrome, Jellyfin, Emby or Plex picks up Codetta's changes straight away: after Codetta "
+        "Your Navidrome, Jellyfin, Emby, Plex or Lyrion picks up Codetta's changes straight away: after Codetta "
         "changes files, it asks the server for a quick scan, so edits show up in your player.",
         "Only a request to scan, sent to your own server when files change.",
         ("your music server",), "MEDIA_SERVER",
