@@ -375,6 +375,7 @@ class MetadataEngine:
                     temp_path.unlink()
 
     def _write_tags(self, path: Path, format_name: str, changes: dict[str, list[str]]) -> None:
+        key = None
         try:
             audio = _open_audio(path)
             tags = tag_view(audio, format_name, create=True)
@@ -383,8 +384,11 @@ class MetadataEngine:
                     tags[key] = values
                 elif key in tags:
                     del tags[key]
+            key = None
             audio.save()
         except (KeyError, ValueError) as exc:
+            if key is not None and not str(exc).strip("'\" "):  # mutagen often says nothing about which tag
+                raise MetadataError(f"A {format_name} file can't have a tag called '{key}'") from exc
             raise MetadataError(
                 f"Invalid tag for a {format_name} file: {exc}"
             ) from exc

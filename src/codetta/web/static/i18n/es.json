@@ -63,6 +63,7 @@
   "A preset needs a name": "Una plantilla necesita un nombre",
   "A short bio at the top of an artist's folder and of a genre in Your music, from Wikipedia, in your language when there is one. Artist bios also need MusicBrainz, which points to the right Wikipedia page.": "Una breve biografía arriba de la carpeta de un artista y de un género en Tu música, de Wikipedia, en tu idioma cuando la hay. Las de artistas también necesitan MusicBrainz, que señala la página correcta de Wikipedia.",
   "A token is saved. Searching Discogs is ready.": "Hay un token guardado. La búsqueda en Discogs está lista.",
+  "A {format_name} file can't have a tag called '{key}'": "Un archivo {format_name} no puede tener una etiqueta llamada '{key}'",
   "AND artist:({artist})": "AND artist:({artist})",
   "AND instr(text, ?) AND wm(text, ?)": "AND instr(text, ?) AND wm(text, ?)",
   "API key": "Clave API",

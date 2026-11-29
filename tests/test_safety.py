@@ -95,6 +95,20 @@ def test_null_character_is_rejected(engine, fixture_copy, name):
     assert_untouched(path, before)
 
 
+@pytest.mark.parametrize("name", SAMPLE_FILES)
+def test_a_tag_name_the_format_refuses_is_named(engine, fixture_copy, name):
+    # Vorbis comments refuse "=" in a name, and mutagen says nothing about which tag it was.
+    path = fixture_copy(name)
+    before = sha256(path)
+    try:
+        engine.update_tags(path, {"a=b": "x"})
+    except MetadataError as exc:
+        assert "a=b" in str(exc), str(exc)
+        assert_untouched(path, before)
+        return
+    assert "a=b" in engine.load_metadata(path).tags  # formats that allow any name keep it
+
+
 @pytest.mark.parametrize(
     "filename",
     ["Café del Mar – 01.flac", "坂本龍一 - Merry Christmas.mp3", "emoji 🎵 track.m4a",
