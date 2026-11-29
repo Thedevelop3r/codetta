@@ -513,7 +513,7 @@ export function listParts(key, values) {
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const EMOJI = /\p{Extended_Pictographic}/u;
 const LRC_LINE = /^\s*\[\d{1,3}:\d{2}(?:[.:]\d{1,3})?\]/;
-const DATE_OK = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+const DATE_OK = /^\d{4}(-(?!00)\d{2}(-(?!00)\d{2})?)?$/; // "-00" for an unknown month or day confuses players
 
 /** Turn "October 23, 2026" or "2026/10/23" into "2026-10-23", if unambiguous. */
 function suggestDate(text) {
@@ -523,6 +523,10 @@ function suggestDate(text) {
   const valid = (y, mo, d) => y >= 1000 && y <= 9999 && mo >= 1 && mo <= 12 && (!d || (d >= 1 && d <= 31));
   let m = v.match(/^(\d{4}-\d{2}-\d{2})[T ]/); // ISO with a time
   if (m) return m[1];
+  m = v.match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/); // "1999-00-00", "2016-08-00": an unknown month or day
+  if (m && valid(+m[1], 1)) return [m[1], m[2] && +m[2] ? m[2] : null, m[2] && +m[2] && m[3] && +m[3] ? m[3] : null].filter(Boolean).join("-");
+  m = v.match(/^(\d{4})(\d{2})(\d{2})$/); // "20160820", as some tools write it
+  if (m && valid(+m[1], +m[2], +m[3])) return `${m[1]}-${m[2]}-${m[3]}`;
   m = v.match(/^(\d{4})[/.\-](\d{1,2})[/.\-](\d{1,2})$/);
   if (m && valid(+m[1], +m[2], +m[3])) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
   const month = (v.toLowerCase().match(/[a-z]{3,}/g) || []).map((w) => MONTHS.indexOf(w.slice(0, 3))).find((i) => i >= 0);
@@ -830,8 +834,8 @@ async function saveEditorNow(ed, targetPaths) {
   for (const [key, c] of ed.changes) {
     const value = c.value.trim();
     if (c.remove || !value) { changes[key] = null; continue; }
-    const split = state.fieldMap.get(key)?.multi || ed.model.get(key)?.multiValued;
-    changes[key] = split ? value.split(";").map((s) => s.trim()).filter(Boolean) : value;
+    const parts = splitValue(key, value); // lyrics often contain ";": never split them
+    changes[key] = state.fieldMap.get(key)?.multi || ed.model.get(key)?.multiValued ? parts : value;
   }
 
   els.editorSave.disabled = true;

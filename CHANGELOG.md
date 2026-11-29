@@ -13,6 +13,8 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: lyrics files from Windows tools:** a `.lrc` file saved with a byte-order mark, as UTF-16 or in the old Windows encoding now reads right, in the player and in music apps, instead of showing "Caf�".
 - **Fix: removed songs came back when you toggled shuffle:** a song you took out of Up next, or Autoplay's picks after switching Autoplay off, reappeared when shuffle was switched on or off. They now stay out.
 - **The AcoustID heads-up only shows when you use AcoustID:** with the AcoustID connection switched off, the 2027 change doesn't affect you, so the banner no longer appears.
+- **Fix: lyrics were cut at every ";"** when a file held two lyrics tags (say, two languages): saving split them into pieces. Lyrics are now always saved whole.
+- **Better date tips:** a date like `1999-00-00` or `2016-08-00` (an unknown month or day, which players read differently) now gets a one-tap fix to `1999` or `2016-08`, and `20160820` becomes `2016-08-20`.
 
 ## 0.15.5 (2026-11-28)
 
