@@ -367,7 +367,7 @@ function renderCrumbs() {
 export function renderSearchHead(f) {
   const s = f.search;
   const parts = s.clauses.map((c) => h("span", { class: "query-chip" },
-    h("b", {}, c.label), ": ", c.values.join(" or ")));
+    h("b", {}, c.label), ": ", h("span", { translate: "no" }, c.values.join(", ")))); // as typed: any of them may match
   if (s.words.length) parts.push(h("span", { class: "query-chip" }, `“${s.words.join(" ")}”`));
   const notes = [];
   if (s.total > f.tracks.length) notes.push(`Showing the first ${f.tracks.length.toLocaleString()}. Add more to the search to narrow it down.`);
