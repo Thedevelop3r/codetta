@@ -5,6 +5,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 ## Unreleased
 
 - **Fix: a cover and tags saved to one song at the same moment** (say, from two devices) could fail with "Saving album art unexpectedly changed the tags". The cover now waits for the tags and keeps them. Undo also puts back the right value when the same tag is saved twice at once.
+- **Fix: a music app's cover link with odd characters** in it got a server error instead of a plain "wrong link" answer.
 
 ## 0.16.0 (2026-11-29)
 

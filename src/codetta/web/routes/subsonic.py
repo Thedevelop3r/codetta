@@ -712,7 +712,7 @@ def register(app, shared) -> None:
             if not store.settings.enabled:
                 raise SubsonicError(NOT_AUTHORIZED, "Music app access is off. Turn it on in Codetta: Settings → Connections.")
             signed = (method == "getCoverArt" and params.get("sig") and store.settings.password
-                      and hmac.compare_digest(params["sig"], image_sig(params.get("id", ""), params.get("size", ""))))
+                      and hmac.compare_digest(params["sig"].encode(), image_sig(params.get("id", ""), params.get("size", "")).encode()))
             try:
                 if not signed:  # a signed picture link opens that picture only, without signing in
                     check_login(params, username(), store.settings.password)
