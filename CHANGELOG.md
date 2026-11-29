@@ -2,7 +2,9 @@
 
 All notable changes to Codetta. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.16.0 (2026-11-29)
+
+Genres, favourite albums and songs with a heart, Lyrion support, and a round of fixes.
 
 - **Genres in Your music:** after Albums and Songs, Your music now has your genres, the ones with the most songs first, each on its own coloured tile with one of its album covers. Tap a genre for its albums and all its songs, ready to play, select or edit, or use **See all** for every genre. "Hip Hop" and "hip hop" count as one, and a song tagged with several genres shows up in each.
 - **Genre bios:** with the Wikipedia connection on (now called **Wikipedia bios**), a genre's page starts with a short history of it from Wikipedia, in your language when there's a page in it, like an artist's page. Codetta matches the genre against Wikidata's list of music genres, so "Rock" is rock music and never the stone, and a genre it doesn't know has no bio. That list is one request a month and says nothing about your music.

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codetta"
-version = "0.15.5"
+version = "0.16.0"
 description = "A private, self-hosted music library manager: tags, MusicBrainz matching, batch editing and organizing, in your browser"
 readme = "README.md"
 authors = [{ name = "gavndev" }]

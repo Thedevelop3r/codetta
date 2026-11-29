@@ -13,7 +13,7 @@
 
 <p align="center">
   <img alt="Status: beta" src="https://img.shields.io/badge/status-beta-3b82f6">
-  <img alt="Version 0.15.5" src="https://img.shields.io/badge/version-0.15.5-0e7c74">
+  <img alt="Version 0.16.0" src="https://img.shields.io/badge/version-0.16.0-0e7c74">
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-555"></a>
   <img alt="Python 3.14" src="https://img.shields.io/badge/python-3.14-3776ab">
   <a href="https://github.com/gavndev/codetta/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/gavndev/codetta/actions/workflows/ci.yml/badge.svg"></a>
@@ -220,6 +220,7 @@ To everyone who reported a bug or shaped a feature:
 - [BernoldM](https://github.com/BernoldM): a detailed report on iTunes matching ([#3](https://github.com/gavndev/codetta/issues/3)) whose six suggestions all made it into Codetta
 - [lalinsky](https://github.com/lalinsky), AcoustID's maintainer: the heads-up about AcoustID's user keys ([#6](https://github.com/gavndev/codetta/issues/6)) that led to connecting your own AcoustID account, before lookups need it in 2027
 - [EddieFAF](https://github.com/EddieFAF): asked for release type, label and catalog number in folder names ([#8](https://github.com/gavndev/codetta/issues/8)), which got their own buttons in 0.15.5
+- [ope_poe](https://www.reddit.com/user/ope_poe): asked whether Codetta works with Lyrion Music Server, which became the fifth music server it can tell to rescan, in 0.16.0
 
 Found a bug or have an idea? [Open an issue](https://github.com/gavndev/codetta/issues) and you could be next on this list.
 
