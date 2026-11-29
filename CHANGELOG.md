@@ -18,6 +18,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Huge covers are shrunk instead of refused:** a JPEG or PNG over 20 MB, like a high-resolution scan, used to say "That image is too large". The editor now makes it a 3000 × 3000 JPEG, the way it already did for other picture types.
 - **Fix: English "or" in Spanish searches:** a search like `genre: pop, rap` showed "pop or rap" under the heading in every language. It now shows the values as you typed them, and a genre called, say, "Pop" is never translated.
 - **Clearer message for a tag name a file can't hold:** saving a tag called, say, `a=b` to a FLAC file said only "Invalid tag for a flac file:". It now names the tag.
+- **Fix: the sign-in footer covered the text above it on phones:** with the keyboard open, GitHub · Made with ♥ · version sat on top of "Forgot your password?". It now always sits below the sign-in box.
 
 ## 0.15.5 (2026-11-28)
 

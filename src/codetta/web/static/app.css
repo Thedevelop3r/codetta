@@ -1195,6 +1195,7 @@ dialog::backdrop { background: var(--backdrop); }
   inset: 0;
   z-index: 200;
   display: grid;
+  grid-template-rows: 1fr auto; /* the card centred, the credit footer below it (never on top of it) */
   place-items: center;
   padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
   background: var(--bg);
@@ -1315,15 +1316,15 @@ input[role="switch"]:focus-visible { outline: 2px solid var(--accent); outline-o
 .credit-link:hover, .credit-link:focus-visible { color: var(--text); }
 .credit-heart { color: var(--faint); }
 .credit:hover .credit-heart { color: var(--spot); transition: color var(--dur) ease; }
+/* In the page's flow, not pinned to the bottom: with the iPhone keyboard open the screen is short,
+   and a pinned footer covered the text above it. */
 .auth-credit {
-  position: absolute;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  margin: 0;
+  justify-self: end;
+  margin: 16px max(4px, env(safe-area-inset-right)) 0 0;
 }
 @media (max-width: 760px) {
   .credit { justify-content: center; }
-  .auth-credit { left: 0; right: 0; }
+  .auth-credit { justify-self: center; margin-right: 0; }
   .credit-link { width: 44px; height: 44px; margin: -14px -10px; } /* touch target */
 }
 #account-btn { position: relative; }
