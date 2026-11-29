@@ -4,6 +4,9 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 
 ## Unreleased
 
+- **Sort genres:** **Sort by** next to Genres (in Your music and on See all) sorts them by **Most songs** (still the default), **A to Z** or **Most played** (how often their songs were played), and the button beside it turns the order round: fewest songs, Z to A or least played first. The button shows the chosen sort's mark, and this browser remembers your choice.
+- **Fix: menus on phones ran under the bottom pill:** a long menu, like an album's **⋯**, hid its last items behind Library · Your music · Inbox. Menus now stop above the pill and scroll.
+- **Fix: a song's heart was small to tap on phones.** It now has a finger-sized target, without making rows taller.
 - **Fix: a cover and tags saved to one song at the same moment** (say, from two devices) could fail with "Saving album art unexpectedly changed the tags". The cover now waits for the tags and keeps them. Undo also puts back the right value when the same tag is saved twice at once.
 - **Fix: a music app's cover link with odd characters** in it got a server error instead of a plain "wrong link" answer.
 

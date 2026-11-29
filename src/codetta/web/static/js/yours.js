@@ -7,9 +7,9 @@ import { $, ask, drawInBatches, fitCover, h, icon, setKids } from "./dom.js";
 import { api } from "./api.js";
 import { els, first, fmtDuration, plural, state, toast } from "./state.js";
 import { SEARCH, YOURS, fold, folderCache, hashFor, loadFolder, navigate, visibleTracks } from "./browse.js";
-import { openToolsMenu, renderFolderHead, renderFolders, renderTracks } from "./tools.js";
+import { openToolsMenu, popMenu, renderFolderHead, renderFolders, renderTracks } from "./tools.js";
 import { togglePlay } from "./player.js";
-import { currentLanguage } from "./i18n.js";
+import { currentLanguage, t as tr } from "./i18n.js";
 import { markSongs } from "./hearts.js";
 import { artistAvatar } from "./artists.js";
 
@@ -81,7 +81,9 @@ export function yoursHead(f) {
   }
   if (y.view === "genres") {
     const n = y.genres.length;
-    return h("div", { class: "yours-head" }, h("h1", {}, f.name), h("p", {}, n ? plural(n, "genre") : NO_GENRES));
+    return h("div", { class: "yours-head" },
+      h("div", { class: "yours-title-row" }, h("h1", {}, f.name), n ? genreSortControls() : null),
+      h("p", {}, n ? `${plural(n, "genre")} · ${genreOrderLine()}` : NO_GENRES));
   }
   if (y.view === "genre") {
     const n = f.tracks.length;
@@ -307,7 +309,66 @@ const genreCard = (g) => {
       h("span", { class: "folder-meta" }, g.albums ? `${plural(g.songs, "song")} · ${plural(g.albums, "album")}` : plural(g.songs, "song"))));
 };
 
-/** The overview's Genres: the biggest first, See all for every one. */
+// ---- Sorting genres: Most songs (the default), A to Z or Most played, and the other way round ----------
+
+const GENRE_SORT_KEY = "codetta-genre-sort";
+const GENRE_SORTS = {
+  songs: { label: "Most songs", order: "Most songs first", reversed: "Fewest songs first" },
+  az: { label: "A to Z", order: "A to Z", reversed: "Z to A" },
+  played: { label: "Most played", order: "Most played first", reversed: "Least played first" },
+};
+
+/** How genres are sorted in this browser: { by, reversed, chosen } (chosen: picked from the menu at least once). */
+function genreSort() {
+  try {
+    const v = JSON.parse(localStorage.getItem(GENRE_SORT_KEY) || "null");
+    if (v && GENRE_SORTS[v.by]) return { by: v.by, reversed: !!v.reversed, chosen: true };
+  } catch { /* private mode, or nothing saved */ }
+  return { by: "songs", reversed: false, chosen: false };
+}
+
+function setGenreSort(by, reversed) {
+  try { localStorage.setItem(GENRE_SORT_KEY, JSON.stringify({ by, reversed })); } catch { /* private mode */ }
+  renderFolderHead(); renderFolders();
+}
+
+/** ``genres`` in the chosen order. */
+function sortGenres(genres) {
+  const { by, reversed } = genreSort();
+  const bySongs = (a, b) => b.songs - a.songs || fold(a.name).localeCompare(fold(b.name));
+  const cmp = by === "az" ? (a, b) => fold(a.name).localeCompare(fold(b.name))
+    : by === "played" ? (a, b) => (b.plays || 0) - (a.plays || 0) || bySongs(a, b)
+    : bySongs;
+  const out = [...genres].sort(cmp);
+  return reversed ? out.reverse() : out;
+}
+
+/** Each sort's own mark: # for Most songs, "A–Z", and a list with a play button for Most played. */
+const sortMark = (by) => (by === "az" ? h("span", { class: "sort-az", "aria-hidden": "true" }, "A–Z") : icon(by === "songs" ? "hash" : "plays"));
+
+/** "Sort by" (the menu: … until a sort is picked, then that sort's mark) and the button that reverses it. */
+function genreSortControls() {
+  const s = genreSort();
+  const now = GENRE_SORTS[s.by];
+  const pick = (e) => {
+    const menu = h("div", { class: "tools-menu sort-menu", role: "menu" },
+      h("div", { class: "tools-head", role: "presentation" }, "Sort genres by"),
+      Object.entries(GENRE_SORTS).map(([by, o]) => h("button", {
+        class: `tools-item${s.by === by ? " on" : ""}`, type: "button", role: "menuitemradio", "aria-checked": String(s.by === by),
+        onclick: () => { menu.remove(); setGenreSort(by, by === s.by ? s.reversed : false); },
+      }, sortMark(by), h("span", { class: "sort-label" }, o.label), s.by === by ? icon("check") : null)));
+    popMenu(e.currentTarget, menu);
+  };
+  return h("div", { class: "sort-controls", role: "group", "aria-label": "Sort genres" },
+    h("button", { class: "btn small sort-by", type: "button", "aria-haspopup": "menu", title: tr(s.reversed ? now.reversed : now.order),
+      onclick: pick }, s.chosen ? sortMark(s.by) : icon("more"), "Sort by"),
+    h("button", { class: "icon-btn sort-flip", type: "button", "aria-pressed": String(s.reversed), "aria-label": "Reverse the order",
+      title: tr(s.reversed ? now.order : now.reversed), onclick: () => setGenreSort(s.by, !s.reversed) }, icon("swap")));
+}
+
+const genreOrderLine = () => { const s = genreSort(); return GENRE_SORTS[s.by][s.reversed ? "reversed" : "order"]; };
+
+/** The overview's Genres: the first few in the chosen order (the biggest first unless you pick another), See all for every one. */
 function genreSection(count, items) {
   return h("section", { class: "yours-sec" },
     h("div", { class: "yours-sec-head" },
@@ -315,8 +376,8 @@ function genreSection(count, items) {
       count ? h("span", { class: "yours-sec-count" }, plural(count, "genre")) : null,
       h("span", { class: "spacer" }),
       count ? h("a", { class: "yours-all", href: hashFor(yoursKey("genres")) }, "See all") : null),
-    count ? h("p", { class: "yours-sec-sub" }, "Most songs first") : null,
-    count ? h("div", { class: "yours-shelf" }, items.map(genreCard)) : h("p", { class: "hint yours-empty" }, NO_GENRES));
+    count ? h("div", { class: "yours-sec-subrow" }, h("p", { class: "yours-sec-sub" }, genreOrderLine()), genreSortControls()) : null,
+    count ? h("div", { class: "yours-shelf" }, sortGenres(items).slice(0, 12).map(genreCard)) : h("p", { class: "hint yours-empty" }, NO_GENRES));
 }
 
 /** One genre's page: its albums on a shelf (the songs are ordinary rows below). */
@@ -372,7 +433,7 @@ export function renderYoursLibrary(f) {
   const y = f.yours;
   if (y.view === "genres") {
     const q = fold(state.filter);
-    const genres = q ? y.genres.filter((g) => fold(g.name).includes(q)) : y.genres;
+    const genres = sortGenres(q ? y.genres.filter((g) => fold(g.name).includes(q)) : y.genres);
     els.folders.classList.add("yours-grid");
     els.folders.classList.remove("yours-list");
     drawInBatches(els.folders, genres, genreCard);

@@ -151,11 +151,15 @@ export function popMenu(anchor, menu) {
   document.body.append(menu);
   const left = Math.min(Math.max(12, r.left), window.innerWidth - menu.offsetWidth - 12);  // stays on screen
   menu.style.left = `${left}px`;
-  // No room below (the selection bar sits at the bottom of the screen): open upwards instead.
-  const up = r.bottom + 8 + menu.offsetHeight > window.innerHeight - 8 && r.top - 8 - menu.offsetHeight > 8;
+  // The phone's bottom pill (and the selection bar) cover the bottom of the screen: the menu stops above them.
+  const bars = [...document.querySelectorAll(".tabbar, .selection-bar")].map((b) => b.getBoundingClientRect())
+    .filter((b) => b.height && b.top < window.innerHeight);
+  const floor = Math.min(window.innerHeight, ...bars.map((b) => b.top));
+  // No room below: open upwards instead.
+  const up = r.bottom + 8 + menu.offsetHeight > floor - 8 && r.top - 8 - menu.offsetHeight > 8;
   if (up) menu.style.top = `${r.top - 8 - menu.offsetHeight}px`;
-  // Taller than the room it has (a long menu on a phone): it scrolls instead of running off screen.
-  const room = up ? r.top - 16 : window.innerHeight - (r.bottom + 8) - 12;
+  // Taller than the room it has (a long menu on a phone): it scrolls instead of running under the pill.
+  const room = up ? r.top - 16 : floor - (r.bottom + 8) - 12;
   if (menu.offsetHeight > room) menu.style.maxHeight = `${Math.max(160, room)}px`;
   menu.style.transformOrigin = `${up ? "bottom" : "top"} ${left > r.left - 1 ? "left" : "right"}`;
   replay(menu, "opening");

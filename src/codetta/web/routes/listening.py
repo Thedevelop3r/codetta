@@ -270,6 +270,13 @@ def register(app, shared) -> None:
         "most" (played), "recent" (played), "playlist" (``id``), "genres", or one "genre" (``genre``)."""
         shared.require_library()
         songs = listening.marks().get("s", {})
+
+        def genres_with_plays(lib: dict, covers: int = 4) -> list[dict]:
+            """Every genre with how often its songs were played (for sorting by Most played)."""
+            return [{**g, "covers": g["covers"][:covers],
+                     "plays": sum(songs[s.path].plays for s in lib["genre_songs"][g["key"]] if s.path in songs)}
+                    for g in lib["genres"]]
+
         if view in ("", "albums", "songs", "genres", "genre"):
             lib = library_now()
             if view == "":
@@ -277,11 +284,12 @@ def register(app, shared) -> None:
                 return {**summary(), "albums": len(lib["albums"]), "songs": len(lib["songs"]),
                         "recent_albums": sorted(lib["albums"], key=lambda a: -a["added"])[:PREVIEW],
                         "recent_songs": [song_out(s) for s in newest],
-                        "genres": len(lib["genres"]), "top_genres": lib["genres"][:PREVIEW]}
+                        # every genre (one cover each), so the page can sort them any way and show the first few
+                        "genres": len(lib["genres"]), "top_genres": genres_with_plays(lib, covers=1)}
             if view == "albums":
                 return {"name": "Albums", "albums": lib["albums"], "tracks": []}
             if view == "genres":
-                return {"name": "Genres", "genres": lib["genres"], "tracks": []}
+                return {"name": "Genres", "genres": genres_with_plays(lib), "tracks": []}
             if view == "genre":
                 key = genre.strip().casefold()
                 match = next((g for g in lib["genres"] if g["key"] == key), None)

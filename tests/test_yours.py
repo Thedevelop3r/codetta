@@ -153,6 +153,13 @@ def test_genres(tmp_path):
         assert {t["tags"]["title"][0] for t in one["tracks"]} == {"Bodysnatchers", "Hidden Place", "Loose"}
         assert [a["name"] for a in one["albums"]] == ["Vespertine", "In Rainbows"]
         assert c.get("/api/yours", params={"view": "genre", "genre": "Polka"}).status_code == 404
+        # How often each genre's songs were played, for sorting by Most played.
+        for _ in range(3):
+            c.post("/api/played", json={"path": "Radiohead/In Rainbows/01.flac"})
+        c.post("/api/played", json={"path": "Björk/Vespertine/01.flac"})
+        plays = {g["name"]: g["plays"] for g in c.get("/api/yours", params={"view": "genres"}).json()["genres"]}
+        assert plays == {"Alternative Rock": 3, "Electronic": 1}
+        assert {g["name"]: g["plays"] for g in c.get("/api/yours").json()["top_genres"]} == plays
 
 
 @pytest.fixture
