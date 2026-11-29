@@ -15,6 +15,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **The AcoustID heads-up only shows when you use AcoustID:** with the AcoustID connection switched off, the 2027 change doesn't affect you, so the banner no longer appears.
 - **Fix: lyrics were cut at every ";"** when a file held two lyrics tags (say, two languages): saving split them into pieces. Lyrics are now always saved whole.
 - **Better date tips:** a date like `1999-00-00` or `2016-08-00` (an unknown month or day, which players read differently) now gets a one-tap fix to `1999` or `2016-08`, and `20160820` becomes `2016-08-20`.
+- **Huge covers are shrunk instead of refused:** a JPEG or PNG over 20 MB, like a high-resolution scan, used to say "That image is too large". The editor now makes it a 3000 × 3000 JPEG, the way it already did for other picture types.
 
 ## 0.15.5 (2026-11-28)
 

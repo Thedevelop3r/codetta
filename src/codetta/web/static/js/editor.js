@@ -1001,8 +1001,8 @@ function artEl(tracks) {
 }
 
 /** Prepare a picked image as pending art. JPEG/PNG are kept as-is; anything
- *  else the browser can open (HEIC on Safari/iPhone, WebP, AVIF, GIF…) is
- *  converted to a high-quality JPEG. */
+ *  else the browser can open (HEIC on Safari/iPhone, WebP, AVIF, GIF…), and a
+ *  JPEG/PNG over 20 MB (a high-resolution scan), is made a high-quality JPEG. */
 async function stageArt(file) {
   const ed = state.editor;
   if (!ed) return;
@@ -1019,7 +1019,7 @@ async function stageArt(file) {
   let width = image.width || image.naturalWidth;
   let height = image.height || image.naturalHeight;
   let blob = file;
-  if (!ART_KEEP_AS_IS.includes(file.type)) {
+  if (!ART_KEEP_AS_IS.includes(file.type) || file.size > ART_MAX_BYTES) {
     const scale = Math.min(1, ART_MAX_SIDE / Math.max(width, height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(width * scale);
