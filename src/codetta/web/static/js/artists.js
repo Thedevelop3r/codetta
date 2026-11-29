@@ -9,6 +9,7 @@ import { currentLanguage } from "./i18n.js";
 import { openSettings } from "./settings.js";
 import { SEARCH, navigate } from "./browse.js";
 import { popMenu } from "./tools.js";
+import { heartButton } from "./hearts.js";
 
 const resolved = new Map(); // credits -> Promise of [{name, folder, own}]
 const noPicture = new Set(); // artists the server has no picture for (initials, without asking again)
@@ -150,7 +151,7 @@ export function artistHead(f, counts) {
   return h("div", { class: "album-head artist-head" },
     pic,
     h("div", { class: "artist-title" },
-      h("h1", { dir: "auto", translate: "no" }, f.name),
+      h("h1", { dir: "auto", translate: "no" }, f.name, heartButton("artist", f.name, f.name, { cls: "in-title" })),
       h("p", { class: "album-meta" }, counts.join(" · ") || plural(f.folders.length, "folder"))),
     slot);
 }

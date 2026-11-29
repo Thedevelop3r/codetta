@@ -153,3 +153,47 @@ def test_genres(tmp_path):
         assert {t["tags"]["title"][0] for t in one["tracks"]} == {"Bodysnatchers", "Hidden Place", "Loose"}
         assert [a["name"] for a in one["albums"]] == ["Vespertine", "In Rainbows"]
         assert c.get("/api/yours", params={"view": "genre", "genre": "Polka"}).status_code == 404
+
+
+@pytest.fixture
+def tagged(tmp_path):
+    """Two properly tagged albums by one artist (Your music lists only those), in folders of their own."""
+    engine = MetadataEngine()
+    for album in ("First", "Second"):
+        d = tmp_path / "music" / "Björk" / album
+        d.mkdir(parents=True)
+        for n in (1, 2):
+            shutil.copy2(FIXTURES_DIR / "sample.flac", d / f"0{n}.flac")
+            engine.update_tags(d / f"0{n}.flac", {"title": f"{album} {n}", "artist": "Björk", "albumartist": "Björk",
+                                                  "album": album, "tracknumber": str(n)})
+    app = create_app(Settings(music_dir=tmp_path / "music", config_dir=tmp_path / "config"))
+    with TestClient(app) as c:
+        c.post("/api/auth/setup", json={"username": "owner", "password": PASSWORD})
+        for _ in range(100):  # the catalogue comes from the search index, which reads the files in the background
+            if len(c.get("/api/yours", params={"view": "albums"}).json()["albums"]) == 2:
+                break
+            time.sleep(0.05)
+        yield c
+
+
+def test_favourite_artists_and_albums(tagged):
+    c = tagged
+    fav = lambda **kw: c.post("/api/yours/favourite", json=kw)  # noqa: E731
+    d = fav(kind="album", folder="Björk/Second").json()
+    assert (d["on"], d["starred_albums"], d["starred_artists"], d["starred"]) == (True, 1, 0, 0)
+    # An artist by any spelling of their name: the folder says "Björk", a credit may say "bjork".
+    assert fav(kind="artist", name="bjork").json()["starred_artists"] == 1
+    hearts = c.post("/api/yours/hearts", json={"artists": ["Björk", "Someone Else", " "],
+                                               "folders": ["Björk/First", "Björk/Second", "Björk", "Nope"]}).json()
+    assert hearts == {"artists": ["Björk"], "albums": {"Björk/First": False, "Björk/Second": True}}  # "Björk" isn't an album
+    view = c.get("/api/yours", params={"view": "starred"}).json()
+    assert [a["name"] for a in view["albums"]] == ["Second"] and view["tracks"] == []  # an album's songs aren't favourite songs
+    assert view["artists"] == [{"id": view["artists"][0]["id"], "name": "Björk", "folder": "Björk"}]
+    fav(kind="album", folder="Björk/Second", on=False)
+    fav(kind="artist", name="Björk", on=False)
+    view = c.get("/api/yours", params={"view": "starred"}).json()
+    assert (view["albums"], view["artists"]) == ([], [])
+    # A folder that isn't a tagged album, or an empty name, says so.
+    assert fav(kind="album", folder="Björk").status_code == 404
+    assert fav(kind="artist", name="  ").status_code == 422
+    assert fav(kind="playlist", name="x").status_code == 422

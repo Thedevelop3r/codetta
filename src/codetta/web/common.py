@@ -440,6 +440,20 @@ class StarIn(BaseModel):
     on: bool = True
 
 
+class FavouriteIn(BaseModel):
+    """Favourite (or stop favouriting) an artist, by name, or an album, by its folder."""
+    kind: Literal["artist", "album"]
+    name: str = Field("", max_length=300)  # an artist
+    folder: str = Field("", max_length=MAX_PATH_CHARS)  # an album
+    on: bool = True
+
+
+class HeartsIn(BaseModel):
+    """Which of these artists (by name) and album folders are favourites, for the hearts on screen."""
+    artists: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=2000)
+    folders: list[Annotated[str, Field(max_length=MAX_PATH_CHARS)]] = Field(default=[], max_length=200)
+
+
 class PlaylistIn(BaseModel):
     name: str = Field("", max_length=200)
     paths: list[Annotated[str, Field(max_length=MAX_PATH_CHARS)]] = Field(default=[], max_length=MAX_PATHS_PER_REQUEST)

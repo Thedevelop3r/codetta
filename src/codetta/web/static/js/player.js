@@ -7,6 +7,7 @@ import { els, first, fmtDuration, state, toast } from "./state.js";
 import { discInfo, navigate, visibleTracks } from "./browse.js";
 import { artUrlFor, openEditor } from "./editor.js";
 import { artistButton } from "./artists.js";
+import { heartButton } from "./hearts.js";
 
 /** Is Autoplay on (in this browser)? */
 export const autoplayOn = () => player.autoplay;
@@ -417,7 +418,7 @@ function psBuild() {
   for (const ev of ["wheel", "touchmove"]) e.lyrics.addEventListener(ev, () => { lyr.userScroll = Date.now(); }, { passive: true });
   setKids($("#player-body"),
     h("div", { class: "ps-top" }, e.cover,
-      h("div", { class: "ps-meta" }, e.title, e.artist, e.from)),
+      h("div", { class: "ps-meta" }, h("div", { class: "ps-title-row" }, e.title, e.heart = h("span", { class: "ps-heart" })), e.artist, e.from)),
     h("div", { class: "ps-seekrow" }, e.now, e.seek, e.left),
     h("div", { class: "ps-controls" }, e.shuffle, e.prev, e.play, e.next, e.autoplay, e.lyricsBtn),
     e.tabs, e.queue, e.lyrics);
@@ -448,6 +449,10 @@ function renderPlayerSheet() {
   setKids(e.cover, t.art ? fitCover(h("img", { src: artUrlFor(t), alt: "" })) : icon("note"));
   e.cover.classList.toggle("playing", !!playing);
   e.title.textContent = first(t, "title") || t.name;
+  if (e.heart.dataset.path !== t.path) { // the same button while the song plays, so its pop isn't cut short
+    e.heart.dataset.path = t.path;
+    setKids(e.heart, heartButton("song", t.path, first(t, "title") || t.name));
+  }
   const credit = (t.tags.artist || []).join(", ");
   setKids(e.artist, credit ? artistButton(credit, t.tags.artist || [], { pictures: true, before: () => closeDialog($("#player-dialog")) }) : "");
   e.from.textContent = player.folderName ? `From ${player.folderName}` : "";

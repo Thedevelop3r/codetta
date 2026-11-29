@@ -10,7 +10,7 @@ from fastapi import HTTPException, Query
 from codetta.core.library import LibraryPathError
 from codetta.core.listenbrainz import ListenBrainzError, Scrobbler
 from codetta.core.listening import Listening, moves_in
-from codetta.web.common import VERSION, ListenBrainzIn, PlayedIn, PlaylistChangeIn, PlaylistIn, StarIn
+from codetta.web.common import VERSION, FavouriteIn, HeartsIn, ListenBrainzIn, PlayedIn, PlaylistChangeIn, PlaylistIn, StarIn
 
 LIST_SIZE = 100  # most played / recently played
 SONGS_MAX = 10_000  # Your music → Songs lists this many at most (search finds the rest)
@@ -216,12 +216,52 @@ def register(app, shared) -> None:
             memo["cat"], memo["lib"] = cat, tagged_library(cat)
         return memo["lib"]
 
+    def albums_by_folder() -> dict[str, list[str]]:
+        """Each tagged album's folder -> its album IDs (a folder can hold more than one album)."""
+        lib = library_now()
+        if memo.get("folders_of") is not lib:
+            by: dict[str, list[str]] = {}
+            for a in lib["albums"]:
+                by.setdefault(a["folder"], []).append(a["id"])
+            memo["folders_of"], memo["by_folder"] = lib, by
+        return memo["by_folder"]
+
+    def starred_ids(kind: str) -> list[str]:
+        """Favourite albums ("a") or artists ("r"), the newest first."""
+        marks = listening.marks().get(kind, {})
+        return [k for k, m in sorted(marks.items(), key=lambda kv: -(kv[1].starred or 0)) if m.starred]
+
+    def favourite_albums() -> list[dict]:
+        by_id = {a["id"]: a for a in library_now()["albums"]}
+        return [by_id[i] for i in starred_ids("a") if i in by_id]
+
+    def favourite_artists() -> list[dict]:
+        """Favourite artists with their name as the library spells it, and their folder when they have one."""
+        from codetta.core.artists import top_folders
+        from codetta.core.subsonic import read_id
+
+        try:
+            known = shared.music_catalog.get().artists
+        except Exception:  # noqa: BLE001 - names from folders (or the ID itself) still work
+            known = {}
+        folders = top_folders(settings.music_dir)
+        out = []
+        for aid in starred_ids("r"):
+            try:
+                folded = read_id(aid)[1]  # an artist's ID holds their name's search form ("frank ocean")
+            except Exception:  # noqa: BLE001 - not an ID this server made
+                continue
+            folder = folders.get(folded)
+            name = known[aid].name if aid in known else folder or folded
+            out.append({"id": aid, "name": name, "folder": folder})
+        return out
+
     def summary() -> dict:
         songs = listening.marks().get("s", {})
         lists = [{"id": pl.id, "name": pl.name, "tracks": len(pl.paths), "changed": pl.changed, "first": pl.paths[0] if pl.paths else None}
                  for pl in listening.playlists()]
         return {"starred": sum(1 for m in songs.values() if m.starred), "played": sum(1 for m in songs.values() if m.plays),
-                "playlists": lists}
+                "starred_albums": len(favourite_albums()), "starred_artists": len(starred_ids("r")), "playlists": lists}
 
     @app.get("/api/yours")
     def yours(view: str = Query("", max_length=20), id: int = Query(0, ge=0),
@@ -256,9 +296,11 @@ def register(app, shared) -> None:
             return {"name": "Songs", "tracks": [song_out(s) for s in shown], "total": len(lib["songs"]),
                     "plays": {s.path: songs[s.path].plays for s in shown if s.path in songs},
                     "starred": [s.path for s in shown if s.path in songs and songs[s.path].starred]}
+        extra = {}
         if view == "starred":
             paths = [p for p, m in sorted(songs.items(), key=lambda kv: -(kv[1].starred or 0)) if m.starred]
             name = "Favourites"
+            extra = {"albums": favourite_albums(), "artists": favourite_artists()}
         elif view == "most":
             paths = [p for p, m in sorted(songs.items(), key=lambda kv: (-kv[1].plays, -(kv[1].last_played or 0))) if m.plays][:LIST_SIZE]
             name = "Most played"
@@ -275,7 +317,7 @@ def register(app, shared) -> None:
         paths = existing(paths)
         plays = {p: songs[p].plays for p in paths if p in songs}
         starred = [p for p in paths if p in songs and songs[p].starred]
-        return {"name": name, "tracks": [t.model_dump() for t in shared.tracks_out(paths)], "plays": plays, "starred": starred}
+        return {"name": name, "tracks": [t.model_dump() for t in shared.tracks_out(paths)], "plays": plays, "starred": starred, **extra}
 
     @app.get("/api/yours/starred")
     def starred_paths(paths: list[str] = Query(default=[], max_length=2000)) -> dict:
@@ -288,6 +330,36 @@ def register(app, shared) -> None:
         """Add songs to (or take them out of) your favourites: the same stars music apps show."""
         listening.star("s", checked(body.paths), body.on)
         return summary()
+
+    @app.post("/api/yours/favourite")
+    def favourite(body: FavouriteIn) -> dict:
+        """Favourite an artist (by name) or an album (by its folder), or stop: the same stars music apps
+        show for artists and albums."""
+        from codetta.core.subsonic import artist_id
+
+        if body.kind == "artist":
+            name = body.name.strip()
+            if not name:
+                raise HTTPException(422, "Which artist?")
+            listening.star("r", [artist_id(name)], body.on)
+        else:
+            ids = albums_by_folder().get(body.folder)
+            if not ids:
+                raise HTTPException(404, "This folder isn't an album Codetta knows yet: its songs need an album title and an album artist")
+            listening.star("a", ids, body.on)
+        return {"on": body.on, **summary()}
+
+    @app.post("/api/yours/hearts")
+    def hearts(body: HeartsIn) -> dict:
+        """Which of these artists are favourites, and for each folder that's an album, whether it is."""
+        from codetta.core.subsonic import artist_id
+
+        marks = listening.marks()
+        artists, albums = marks.get("r", {}), marks.get("a", {})
+        on = lambda m: bool(m and m.starred)  # noqa: E731
+        by_folder = albums_by_folder() if body.folders else {}
+        return {"artists": [n for n in body.artists if n.strip() and on(artists.get(artist_id(n.strip())))],
+                "albums": {f: any(on(albums.get(i)) for i in by_folder[f]) for f in body.folders if f in by_folder}}
 
     @app.post("/api/playlists")
     def new_playlist(body: PlaylistIn) -> dict:

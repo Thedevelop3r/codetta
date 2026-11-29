@@ -6,10 +6,12 @@
 import { $, ask, drawInBatches, fitCover, h, icon, setKids } from "./dom.js";
 import { api } from "./api.js";
 import { els, first, fmtDuration, plural, state, toast } from "./state.js";
-import { YOURS, fold, folderCache, hashFor, loadFolder, navigate, visibleTracks } from "./browse.js";
+import { SEARCH, YOURS, fold, folderCache, hashFor, loadFolder, navigate, visibleTracks } from "./browse.js";
 import { openToolsMenu, renderFolderHead, renderFolders, renderTracks } from "./tools.js";
 import { togglePlay } from "./player.js";
 import { currentLanguage } from "./i18n.js";
+import { heartButton, markSongs } from "./hearts.js";
+import { artistAvatar } from "./artists.js";
 
 export const yoursKey = (view = "", id = "") => YOURS + (view === "playlist" || view === "genre" ? `${view}:${id}` : view);
 const parse = (key) => {
@@ -44,7 +46,7 @@ export async function fetchYours(path) {
       tracks: d.tracks, skipped: 0, yours: { view, genre: d.name, albums: d.albums, plays: d.plays, starred: d.starred, total: d.total } };
   }
   return { path, name: d.name, breadcrumbs: [...crumbs(), { name: d.name, path }], folders: [], tracks: d.tracks, skipped: 0,
-    yours: { view, id, plays: d.plays, starred: d.starred, total: d.total } };
+    yours: { view, id, plays: d.plays, starred: d.starred, total: d.total, albums: d.albums || [], artists: d.artists || [] } };
 }
 
 export const yours = { summary: null };
@@ -54,6 +56,11 @@ async function summary() {
     try { yours.summary = await api("GET", "/api/yours"); } catch { yours.summary = { starred: 0, played: 0, playlists: [] }; }
   }
   return yours.summary;
+}
+
+/** A heart was tapped somewhere (hearts.js): Your music's counts and lists are out of date. */
+export function favouritesChanged(d) {
+  changed(d);
 }
 
 /** Something changed: forget what's cached, and redraw if Your music is on screen. */
@@ -93,6 +100,11 @@ export function yoursHead(f) {
       h("div", { class: "yours-title-row" }, h("h1", {}, f.name), n ? viewToggle(y.view) : null),
       h("p", {}, line));
   }
+  if (y.view === "starred") {
+    const parts = [[y.artists.length, "artist"], [y.albums.length, "album"], [f.tracks.length, "song"]].filter(([k]) => k).map(([k, w]) => plural(k, w));
+    return h("div", { class: "yours-head" }, h("h1", {}, f.name),
+      h("p", {}, parts.length ? parts.join(" · ") : "No favourites yet. Tap the ♥ next to an artist or an album, or select songs and use Add to… → Favourites."));
+  }
   const n = f.tracks.length;
   const tools = [];
   if (y.view === "playlist") {
@@ -106,8 +118,7 @@ export function yoursHead(f) {
   }
   return h("div", { class: "yours-head" },
     h("h1", { dir: "auto" }, f.name),
-    h("p", {}, n ? plural(n, "song") : y.view === "starred" ? "No favourites yet. Select songs and use Add to… → Favourites."
-      : y.view === "playlist" ? "This playlist is empty. Select songs anywhere and use Add to…" : "Nothing played yet."),
+    h("p", {}, n ? plural(n, "song") : y.view === "playlist" ? "This playlist is empty. Select songs anywhere and use Add to…" : "Nothing played yet."),
     tools.length ? h("div", { class: "yours-tools" }, tools) : null);
 }
 
@@ -317,6 +328,36 @@ export function renderYoursGenre(f) {
     h("div", { class: "yours-shelf yours-genre-albums" }, albums.map(albumCard))) : null);
 }
 
+/** A favourite artist: their picture and name, and the heart to take them out again. */
+const artistCard = (a) => {
+  const href = a.folder ? hashFor(a.folder) : hashFor(SEARCH_KEY(a.name));
+  return h("a", { class: "folder yours-card yours-artist", href, "data-path": a.folder || "", title: a.name },
+    h("span", { class: "folder-cover yours-artist-pic" }, artistAvatar({ name: a.name, folder: a.folder }, 160)),
+    h("span", { class: "folder-text" }, h("span", { class: "folder-name", dir: "auto", translate: "no" },
+      h("span", { class: "folder-name-text" }, a.name), heartButton("artist", a.name, a.name, { cls: "in-name" }))));
+};
+const SEARCH_KEY = (name) => SEARCH + `artist: ${name.replace(/[,;]/g, " ").replace(/\s+/g, " ").trim()}`; // as an artist link does
+
+/** A favourite album: its card, with the heart to take it out again. */
+const favAlbumCard = (a) => {
+  const card = albumCard(a);
+  card.querySelector(".folder-name").replaceChildren(h("span", { class: "folder-name-text" }, a.name), heartButton("album", a.folder, a.name, { cls: "in-name" }));
+  return card;
+};
+
+/** Favourites: artists and albums on shelves of their own (the songs are ordinary rows below). */
+export function renderYoursFavourites(f) {
+  const q = fold(state.filter);
+  const artists = q ? f.yours.artists.filter((a) => fold(a.name).includes(q)) : f.yours.artists;
+  const albums = q ? f.yours.albums.filter((a) => fold(`${a.name} ${a.artist} ${a.year || ""}`).includes(q)) : f.yours.albums;
+  const shelf = (title, n, word, items, card, cls) => h("section", { class: "yours-sec" },
+    h("div", { class: "yours-sec-head" }, h("h2", {}, title), h("span", { class: "yours-sec-count" }, plural(n, word))),
+    h("div", { class: ["yours-shelf", cls].join(" ") }, items.map(card)));
+  setKids(els.folders,
+    artists.length ? shelf("Artists", artists.length, "artist", artists, artistCard, "yours-fav-artists") : null,
+    albums.length ? shelf("Albums", albums.length, "album", albums, favAlbumCard, "yours-genre-albums") : null);
+}
+
 /** One part of the overview: a title, how many, See all and the toggle on one line, then a few of the newest. */
 function section(kind, title, count, items, empty) {
   const grid = yoursView(kind) === "grid";
@@ -367,7 +408,8 @@ export function renderYoursBody(f) {
       h("span", { class: "folder-name" }, label), h("span", { class: "folder-meta" }, sub)));
   setKids(els.folders,
     h("div", { class: "yours-tiles" },
-      tile("starred", "Favourites", "heart", plural(y.starred, "song")),
+      tile("starred", "Favourites", "heart", [[y.starred_artists, "artist"], [y.starred_albums, "album"], [y.starred, "song"]]
+        .filter(([n]) => n).map(([n, w]) => plural(n, w)).join(" · ") || "Nothing yet"),
       tile("most", "Most played", "pulse", y.played ? "Your top 100" : "Nothing yet"),
       tile("recent", "Recently played", "undo", y.played ? "The last 100" : "Nothing yet")),
     section("albums", "Albums", y.albums || 0, y.recent_albums || [], NO_ALBUMS),
@@ -432,8 +474,8 @@ export async function openAddTo(anchor) {
   };
   openToolsMenu(anchor, [
     allStarred || y?.view === "starred"
-      ? { icon: "heart", label: "Remove from favourites", run: () => run(() => api("POST", "/api/yours/star", { paths, on: false }), `Took ${plural(paths.length, "song")} out of favourites`) }
-      : { icon: "heart", label: "Favourites", run: () => run(() => api("POST", "/api/yours/star", { paths, on: true }), `Added ${plural(paths.length, "song")} to favourites`) },
+      ? { icon: "heart", label: "Remove from favourites", run: () => run(() => api("POST", "/api/yours/star", { paths, on: false }).then((d) => { markSongs(paths, false); return d; }), `Took ${plural(paths.length, "song")} out of favourites`) }
+      : { icon: "heart", label: "Favourites", run: () => run(() => api("POST", "/api/yours/star", { paths, on: true }).then((d) => { markSongs(paths, true); return d; }), `Added ${plural(paths.length, "song")} to favourites`) },
     y?.view === "playlist" ? { icon: "close", label: "Remove from this playlist", group: "This playlist",
       run: () => run(() => api("PUT", `/api/playlists/${y.id}`, { remove: paths }), `Took ${plural(paths.length, "song")} out`) } : null,
     ...s.playlists.filter((p) => !(y?.view === "playlist" && p.id === y.id)).map((p) => ({ icon: "note", label: p.name, group: "Playlists",

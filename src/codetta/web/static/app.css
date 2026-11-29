@@ -3520,6 +3520,51 @@ button.yours-card { font: inherit; color: inherit; text-align: start; cursor: po
 @media (max-width: 760px) { .folder .genre-tile .genre-name { font-size: 17px; inset: 10px 10px auto 10px; } }
 .folders.yours-host:has(.yours-genre-albums) { margin-bottom: 4px; }
 
+/* ---- Hearts: favourite an artist, album or song in one tap (hearts.js) ------------------------ */
+.heart-btn {
+  --heart: #e64980;
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  min-width: 32px; height: 32px; padding: 0 8px; border: 0; border-radius: 999px;
+  background: transparent; color: var(--faint); font: inherit; font-size: 13px; font-weight: 650; letter-spacing: 0;
+  vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: color var(--dur-fast) ease, background-color var(--dur) var(--ease-out);
+}
+.heart-btn[hidden] { display: none; }
+.heart-btn svg { width: 16px; height: 16px; color: inherit; fill: none; stroke: currentColor; overflow: visible; } /* not the folder icons' colour */
+.heart-btn[aria-pressed="true"] { color: var(--heart); }
+.heart-btn[aria-pressed="true"] svg { fill: currentColor; }
+@media (hover: hover) { .heart-btn:hover { color: var(--heart); } }
+.heart-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* "Favourited!" slides out of the heart, then tucks itself away again. */
+.heart-say { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0;
+  transition: max-width var(--dur-slow) var(--ease-out), opacity var(--dur) ease, margin var(--dur-slow) var(--ease-out); }
+.heart-btn.say { background: color-mix(in srgb, var(--heart) 14%, transparent); }
+.heart-btn.say .heart-say { max-width: 9em; opacity: 1; margin-left: 5px; }
+.heart-btn.pop svg { animation: heart-pop 0.5s var(--ease-out); }
+@keyframes heart-pop { 0% { transform: scale(1); } 25% { transform: scale(0.72); } 55% { transform: scale(1.32); } 80% { transform: scale(0.94); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .heart-btn.pop svg { animation: none; }
+  .heart-say { transition: none; }
+}
+/* Next to a name on a tile or row: the name gives way ("…") so the heart always shows. */
+.folder-name:has(> .heart-btn) { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.folder-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heart-btn.in-name { margin: -8px -6px -8px 0; }
+/* Next to a page's title (an artist, an album). */
+.heart-btn.in-title { height: 36px; min-width: 36px; margin: -6px 0 -4px 4px; font-size: 14px; }
+.heart-btn.in-title svg { width: 22px; height: 22px; }
+/* The full player: the song's heart next to its title. */
+.ps-title-row { display: flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; min-width: 0; }
+.player-sheet.lyrics-mode .ps-title-row { justify-content: flex-start; }
+.ps-heart { display: inline-flex; flex: none; }
+.ps-heart .heart-btn svg { width: 20px; height: 20px; }
+/* Favourites: artists as round pictures on their own shelf. */
+.yours-artist .yours-artist-pic { display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: none; box-shadow: none; }
+.yours-artist .yours-artist-pic .artist-av { width: 100%; height: 100%; }
+.yours-artist .folder-text { align-items: center; text-align: center; }
+.yours-artist .folder-name:has(> .heart-btn) { justify-content: center; }
+.folders.yours-host:has(.yours-fav-artists) { margin-bottom: 4px; }
+
 /* ---- Phones: a pill at the bottom for Library, Your music and the inbox ---- */
 .tabbar { display: none; }
 @media (max-width: 760px) {
