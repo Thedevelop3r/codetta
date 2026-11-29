@@ -361,6 +361,8 @@ def test_artist_info_and_settings_card(client):
     assert "error" in body.text  # ...but only that picture
     body = client.get("/rest/getAlbumList2", params={"sig": q["sig"], "f": "json"}).json()["subsonic-response"]
     assert body["status"] == "failed"  # and nothing else
+    odd = client.get("/rest/getCoverArt", params={**q, "sig": "é" * 32, "f": "json"})
+    assert odd.status_code == 200 and odd.json()["subsonic-response"]["status"] == "failed"  # a wrong link, not a crash
     https = client.get("/rest/getArtistInfo2", params={"u": "owner", "p": pw, "f": "json", "id": artist},
                        headers={"X-Forwarded-Proto": "https"}).json()["subsonic-response"]["artistInfo2"]
     assert https["largeImageUrl"].startswith("https://")
