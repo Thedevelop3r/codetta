@@ -154,14 +154,13 @@ function closeNotice({ forever = false } = {}) {
   hideNotice();
 }
 
-/** Show the AcoustID heads-up at the top of the app, unless it's connected or was dismissed. */
+/** Show the AcoustID heads-up at the top of the app while AcoustID is on and not connected yet, unless
+ * it was dismissed. With the AcoustID connection off, the 2027 change doesn't affect anyone. */
 export async function showAcoustIDNotice() {
   const bar = $("#acoustid-notice");
-  if (!bar || noticeDismissed()) return;
-  if (connectionOn("acoustid")) {
-    await loadAcoustID();
-    if (data?.state === "approved") return;
-  }
+  if (!bar || noticeDismissed() || !connectionOn("acoustid")) return;
+  await loadAcoustID();
+  if (data?.state === "approved") return;
   setKids(bar,
     h("span", { class: "notice-icon" }, icon("alert")),
     h("p", { class: "notice-text" },

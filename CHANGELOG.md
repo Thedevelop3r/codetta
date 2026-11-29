@@ -12,6 +12,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: song lengths could show as "3:60":** a song 3 minutes 59.6 seconds long now shows 4:00, in the track list, the player and Get info. The Inbox's time left no longer says "1 h 60 min" either.
 - **Fix: lyrics files from Windows tools:** a `.lrc` file saved with a byte-order mark, as UTF-16 or in the old Windows encoding now reads right, in the player and in music apps, instead of showing "Caf�".
 - **Fix: removed songs came back when you toggled shuffle:** a song you took out of Up next, or Autoplay's picks after switching Autoplay off, reappeared when shuffle was switched on or off. They now stay out.
+- **The AcoustID heads-up only shows when you use AcoustID:** with the AcoustID connection switched off, the 2027 change doesn't affect you, so the banner no longer appears.
 
 ## 0.15.5 (2026-11-28)
 
