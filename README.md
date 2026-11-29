@@ -215,12 +215,13 @@ Copyright (C) 2026 Gavin Griggs and contributors.
 
 ## Thanks
 
-To everyone who reported a bug or shaped a feature:
+To everyone who reported a bug, shaped a feature or sent a fix:
 
 - [BernoldM](https://github.com/BernoldM): a detailed report on iTunes matching ([#3](https://github.com/gavndev/codetta/issues/3)) whose six suggestions all made it into Codetta
 - [lalinsky](https://github.com/lalinsky), AcoustID's maintainer: the heads-up about AcoustID's user keys ([#6](https://github.com/gavndev/codetta/issues/6)) that led to connecting your own AcoustID account, before lookups need it in 2027
 - [EddieFAF](https://github.com/EddieFAF): asked for release type, label and catalog number in folder names ([#8](https://github.com/gavndev/codetta/issues/8)), which got their own buttons in 0.15.5
 - [ope_poe](https://www.reddit.com/user/ope_poe): asked whether Codetta works with Lyrion Music Server, which became the fifth music server it can tell to rescan, in 0.16.0
+- [Thedevelop3r](https://github.com/Thedevelop3r) (Bilal Amjad): Codetta's first code contribution ([#9](https://github.com/gavndev/codetta/pull/9)), fixing a cover save that failed when tags were saved to the same song at the same moment, and a crash on odd cover links
 
 Found a bug or have an idea? [Open an issue](https://github.com/gavndev/codetta/issues) and you could be next on this list.
 
