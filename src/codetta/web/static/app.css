@@ -3520,12 +3520,13 @@ button.yours-card { font: inherit; color: inherit; text-align: start; cursor: po
 @media (max-width: 760px) { .folder .genre-tile .genre-name { font-size: 17px; inset: 10px 10px auto 10px; } }
 .folders.yours-host:has(.yours-genre-albums) { margin-bottom: 4px; }
 
-/* ---- Hearts: favourite an artist, album or song in one tap (hearts.js) ------------------------ */
+/* ---- Hearts: favourite an album or a song in one tap (hearts.js) ------------------------------ */
 .heart-btn {
   --heart: #e64980;
+  position: relative;
   display: inline-flex; align-items: center; justify-content: center; flex: none;
-  min-width: 32px; height: 32px; padding: 0 8px; border: 0; border-radius: 999px;
-  background: transparent; color: var(--faint); font: inherit; font-size: 13px; font-weight: 650; letter-spacing: 0;
+  width: 32px; height: 32px; padding: 0; border: 0; border-radius: 999px;
+  background: transparent; color: var(--faint); font: inherit; line-height: 1;
   vertical-align: middle; cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: color var(--dur-fast) ease, background-color var(--dur) var(--ease-out);
 }
@@ -3535,24 +3536,40 @@ button.yours-card { font: inherit; color: inherit; text-align: start; cursor: po
 .heart-btn[aria-pressed="true"] svg { fill: currentColor; }
 @media (hover: hover) { .heart-btn:hover { color: var(--heart); } }
 .heart-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* "Favourited!" slides out of the heart, then tucks itself away again. */
-.heart-say { max-width: 0; overflow: hidden; white-space: nowrap; opacity: 0;
-  transition: max-width var(--dur-slow) var(--ease-out), opacity var(--dur) ease, margin var(--dur-slow) var(--ease-out); }
-.heart-btn.say { background: color-mix(in srgb, var(--heart) 14%, transparent); }
-.heart-btn.say .heart-say { max-width: 9em; opacity: 1; margin-left: 5px; }
+/* "Favourited!": a pill that pops out beside the heart for a moment and shrinks back into it.
+   It floats over what's next to it, so nothing shifts while it shows. */
+.heart-say {
+  position: absolute; left: calc(100% - 4px); top: 50%; z-index: 3;
+  padding: 4px 9px; border-radius: 999px; background: var(--heart); color: #fff;
+  font-size: 12px; font-weight: 700; letter-spacing: 0; line-height: 1.2; white-space: nowrap;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--heart) 35%, transparent);
+  transform: translate(-6px, -50%) scale(0.4); transform-origin: left center; opacity: 0; pointer-events: none;
+  visibility: hidden; /* not text on the page while it's tucked away (copying a row, reading it aloud) */
+  transition: transform var(--dur) var(--ease-out), opacity var(--dur-fast) ease, visibility 0s linear var(--dur);
+}
+.heart-btn.say .heart-say { transform: translate(0, -50%) scale(1); opacity: 1; visibility: visible; transition-delay: 0s; }
 .heart-btn.pop svg { animation: heart-pop 0.5s var(--ease-out); }
 @keyframes heart-pop { 0% { transform: scale(1); } 25% { transform: scale(0.72); } 55% { transform: scale(1.32); } 80% { transform: scale(0.94); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   .heart-btn.pop svg { animation: none; }
-  .heart-say { transition: none; }
+  .heart-say { transition: opacity var(--dur-fast) ease; }
 }
-/* Next to a name on a tile or row: the name gives way ("…") so the heart always shows. */
-.folder-name:has(> .heart-btn) { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.folder-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.heart-btn.in-name { margin: -8px -6px -8px 0; }
-/* Next to a page's title (an artist, an album). */
-.heart-btn.in-title { height: 36px; min-width: 36px; margin: -6px 0 -4px 4px; font-size: 14px; }
+/* Next to an album's title: centred on the title's line. */
+.title-with-heart { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.title-with-heart > span:first-child { min-width: 0; }
+.heart-btn.in-title { width: 38px; height: 38px; margin: 0 -6px 0 0; }
 .heart-btn.in-title svg { width: 22px; height: 22px; }
+/* Next to a song's title in its row: centred on the title's line; the title gives way ("…"). */
+.col-title .main:has(> .heart-btn) { display: flex; align-items: center; gap: 2px; min-width: 0; overflow: visible; }
+.track-row > .col-title:has(.heart-btn.say) { overflow: visible; } /* the pill may reach over the next column for a moment */
+.col-title .main-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.heart-btn.in-row { width: 28px; height: 28px; margin: -6px 0; }
+.heart-btn.in-row svg { width: 14px; height: 14px; }
+/* Computers: a song's empty heart shows when you point at its row (a favourite's always shows). */
+@media (hover: hover) {
+  .track-row .heart-btn.in-row[aria-pressed="false"]:not(.say):not(:focus-visible) { opacity: 0; }
+  .track-row:hover .heart-btn.in-row, .track-row:focus-within .heart-btn.in-row { opacity: 1; }
+}
 /* The full player: the song's heart next to its title. */
 .ps-title-row { display: flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; min-width: 0; }
 .player-sheet.lyrics-mode .ps-title-row { justify-content: flex-start; }

@@ -351,15 +351,16 @@ def register(app, shared) -> None:
 
     @app.post("/api/yours/hearts")
     def hearts(body: HeartsIn) -> dict:
-        """Which of these artists are favourites, and for each folder that's an album, whether it is."""
+        """Which of these artists and songs are favourites, and for each folder that's an album, whether it is."""
         from codetta.core.subsonic import artist_id
 
         marks = listening.marks()
-        artists, albums = marks.get("r", {}), marks.get("a", {})
+        artists, albums, songs = marks.get("r", {}), marks.get("a", {}), marks.get("s", {})
         on = lambda m: bool(m and m.starred)  # noqa: E731
         by_folder = albums_by_folder() if body.folders else {}
         return {"artists": [n for n in body.artists if n.strip() and on(artists.get(artist_id(n.strip())))],
-                "albums": {f: any(on(albums.get(i)) for i in by_folder[f]) for f in body.folders if f in by_folder}}
+                "albums": {f: any(on(albums.get(i)) for i in by_folder[f]) for f in body.folders if f in by_folder},
+                "songs": [p for p in body.songs if on(songs.get(p))]}
 
     @app.post("/api/playlists")
     def new_playlist(body: PlaylistIn) -> dict:

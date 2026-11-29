@@ -10,7 +10,7 @@ import { SEARCH, YOURS, fold, folderCache, hashFor, loadFolder, navigate, visibl
 import { openToolsMenu, renderFolderHead, renderFolders, renderTracks } from "./tools.js";
 import { togglePlay } from "./player.js";
 import { currentLanguage } from "./i18n.js";
-import { heartButton, markSongs } from "./hearts.js";
+import { markSongs } from "./hearts.js";
 import { artistAvatar } from "./artists.js";
 
 export const yoursKey = (view = "", id = "") => YOURS + (view === "playlist" || view === "genre" ? `${view}:${id}` : view);
@@ -103,7 +103,7 @@ export function yoursHead(f) {
   if (y.view === "starred") {
     const parts = [[y.artists.length, "artist"], [y.albums.length, "album"], [f.tracks.length, "song"]].filter(([k]) => k).map(([k, w]) => plural(k, w));
     return h("div", { class: "yours-head" }, h("h1", {}, f.name),
-      h("p", {}, parts.length ? parts.join(" · ") : "No favourites yet. Tap the ♥ next to an artist or an album, or select songs and use Add to… → Favourites."));
+      h("p", {}, parts.length ? parts.join(" · ") : "No favourites yet. Tap the ♥ on an album's page or next to a song."));
   }
   const n = f.tracks.length;
   const tools = [];
@@ -328,22 +328,15 @@ export function renderYoursGenre(f) {
     h("div", { class: "yours-shelf yours-genre-albums" }, albums.map(albumCard))) : null);
 }
 
-/** A favourite artist: their picture and name, and the heart to take them out again. */
+/** A favourite artist (starred in a music app): their picture and name. */
 const artistCard = (a) => {
   const href = a.folder ? hashFor(a.folder) : hashFor(SEARCH_KEY(a.name));
   return h("a", { class: "folder yours-card yours-artist", href, "data-path": a.folder || "", title: a.name },
     h("span", { class: "folder-cover yours-artist-pic" }, artistAvatar({ name: a.name, folder: a.folder }, 160)),
-    h("span", { class: "folder-text" }, h("span", { class: "folder-name", dir: "auto", translate: "no" },
-      h("span", { class: "folder-name-text" }, a.name), heartButton("artist", a.name, a.name, { cls: "in-name" }))));
+    h("span", { class: "folder-text" }, h("span", { class: "folder-name", dir: "auto", translate: "no" }, a.name)));
 };
 const SEARCH_KEY = (name) => SEARCH + `artist: ${name.replace(/[,;]/g, " ").replace(/\s+/g, " ").trim()}`; // as an artist link does
 
-/** A favourite album: its card, with the heart to take it out again. */
-const favAlbumCard = (a) => {
-  const card = albumCard(a);
-  card.querySelector(".folder-name").replaceChildren(h("span", { class: "folder-name-text" }, a.name), heartButton("album", a.folder, a.name, { cls: "in-name" }));
-  return card;
-};
 
 /** Favourites: artists and albums on shelves of their own (the songs are ordinary rows below). */
 export function renderYoursFavourites(f) {
@@ -355,7 +348,7 @@ export function renderYoursFavourites(f) {
     h("div", { class: ["yours-shelf", cls].join(" ") }, items.map(card)));
   setKids(els.folders,
     artists.length ? shelf("Artists", artists.length, "artist", artists, artistCard, "yours-fav-artists") : null,
-    albums.length ? shelf("Albums", albums.length, "album", albums, favAlbumCard, "yours-genre-albums") : null);
+    albums.length ? shelf("Albums", albums.length, "album", albums, albumCard, "yours-genre-albums") : null);
 }
 
 /** One part of the overview: a title, how many, See all and the toggle on one line, then a few of the newest. */

@@ -185,7 +185,10 @@ def test_favourite_artists_and_albums(tagged):
     assert fav(kind="artist", name="bjork").json()["starred_artists"] == 1
     hearts = c.post("/api/yours/hearts", json={"artists": ["Björk", "Someone Else", " "],
                                                "folders": ["Björk/First", "Björk/Second", "Björk", "Nope"]}).json()
-    assert hearts == {"artists": ["Björk"], "albums": {"Björk/First": False, "Björk/Second": True}}  # "Björk" isn't an album
+    assert hearts == {"artists": ["Björk"], "albums": {"Björk/First": False, "Björk/Second": True}, "songs": []}  # "Björk" isn't an album
+    c.post("/api/yours/star", json={"paths": ["Björk/First/02.flac"]})
+    assert c.post("/api/yours/hearts", json={"songs": ["Björk/First/01.flac", "Björk/First/02.flac"]}).json()["songs"] == ["Björk/First/02.flac"]
+    c.post("/api/yours/star", json={"paths": ["Björk/First/02.flac"], "on": False})
     view = c.get("/api/yours", params={"view": "starred"}).json()
     assert [a["name"] for a in view["albums"]] == ["Second"] and view["tracks"] == []  # an album's songs aren't favourite songs
     assert view["artists"] == [{"id": view["artists"][0]["id"], "name": "Björk", "folder": "Björk"}]

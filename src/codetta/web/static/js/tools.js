@@ -420,7 +420,7 @@ export function renderFolderHead() {
     ? h("div", { class: "album-head" },
       albumCover(coverTrack, common("album") || f.name),
       h("div", {},
-        h("h1", { dir: "auto" }, common("album") || f.name,
+        h("h1", { dir: "auto", class: "title-with-heart" }, h("span", {}, common("album") || f.name),
           isSpecialPath(state.path) ? null : heartButton("album", f.path, common("album") || f.name, { cls: "in-title" })),
         h("p", { class: "album-meta" },
           [common("albumartist") || common("artist"), common("date").slice(0, 4)].filter(Boolean).flatMap((v, i) => [i ? " · " : "",
@@ -541,17 +541,13 @@ export function renderFolders() {
     const title = foldersTitle(f);
     sectionHead(els.foldersHead, title, plural(folders.length, title === "Albums" ? "album" : title === "Artists" ? "artist" : "folder"), folderToggle());
   }
-  // The Library's artists get a heart next to their name: favourite them in one tap.
-  const artists = f && !f.search && !f.path && foldersTitle(f) === "Artists";
-  const heart = (sub) => (artists && sub.folders > 0 ? heartButton("artist", sub.name, sub.name, { cls: "in-name" }) : null);
-  const named = (name, btn) => (btn ? [h("span", { class: "folder-name-text" }, name), btn] : [name]);
   drawInBatches(els.folders, folders, (sub) => list
     ? h("a", { class: "folder", href: hashFor(sub.path), title: sub.name, "data-path": sub.path },
-      icon("folder"), h("span", { class: "folder-name", translate: "no" }, ...named(sub.name, heart(sub))),
+      icon("folder"), h("span", { class: "folder-name", translate: "no" }, sub.name),
       h("span", { class: "folder-meta" }, folderSummary(sub)), icon("chevron"))
     : h("a", { class: "folder", href: hashFor(sub.path), title: sub.name, "data-path": sub.path },
       h("span", { class: "folder-cover" }, folderCoverImg(sub.path) || icon("folder")),
-      h("span", { class: "folder-text" }, h("span", { class: "folder-name", translate: "no" }, ...named(sub.name, heart(sub))),
+      h("span", { class: "folder-text" }, h("span", { class: "folder-name", translate: "no" }, sub.name),
         h("span", { class: "folder-meta" }, folderSummary(sub)))));
   if (!list) loadFolderCovers(folders.map((f) => f.path));
 }
@@ -736,7 +732,8 @@ function trackRow(t, { oneAlbum, albumArtist, disc }) {
       ? h("img", { src: artUrlFor(t), alt: "", loading: "lazy", decoding: "async", width: "40", height: "40" })
       : h("span", { class: "art-none", title: "No album art" }, icon("note"))),
     h("div", { class: "col-title" },
-      h("span", { class: "main", translate: "no" }, title || h("span", { class: "untitled" }, t.name)),
+      h("span", { class: "main", translate: "no" }, h("span", { class: "main-text" }, title || h("span", { class: "untitled" }, t.name)),
+        t.error ? null : heartButton("song", t.path, title || t.name, { cls: "in-row" })),
       subLine(t, { artist, album, title, oneAlbum, albumArtist }),
       title ? h("span", { class: "fname", translate: "no", dir: "auto" }, t.name) : null), // the file itself, at a glance
     h("div", { class: "col-artist", translate: t.error ? null : "no" }, t.error ? t.error : artist ? artistButton(artist, t.tags.artist || []) : ""),

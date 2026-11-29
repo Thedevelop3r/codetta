@@ -1,5 +1,4 @@
-// Hearts: favourite an artist, an album or a song with one tap wherever it's shown (the Library's
-// artists, an artist's or album's page, the player). A tap pops the heart and says "Favourited!" for a
+// Hearts: favourite an album (on its page) or a song (on its row, and in the player) with one tap. A tap pops the heart and says "Favourited!" for a
 // moment. The same favourites (stars) as Your music → Favourites and your music apps.
 // Part of Codetta's page; app.js is the entry point (see the note at its top).
 
@@ -14,7 +13,7 @@ const known = { artist: new Map(), album: new Map(), song: new Map() };
 const wanted = { artist: new Set(), album: new Set(), song: new Set() };
 let asking = null;
 
-const SAY_MS = 1600;
+const SAY_MS = 1000; // "Favourited!" shows for a moment, then shrinks back into the heart
 const buttons = (kind, key) => [...document.querySelectorAll(`.heart-btn[data-kind="${kind}"]`)].filter((b) => b.dataset.key === key);
 
 function show(btn, on) {
@@ -39,21 +38,16 @@ function ask(kind, key) {
 
 async function flush() {
   while (wanted.artist.size || wanted.album.size || wanted.song.size) {
-    const artists = [...wanted.artist].slice(0, 2000), folders = [...wanted.album].slice(0, 200), songs = [...wanted.song].slice(0, 200);
+    const artists = [...wanted.artist].slice(0, 2000), folders = [...wanted.album].slice(0, 200), songs = [...wanted.song].slice(0, 2000);
     for (const a of artists) wanted.artist.delete(a);
     for (const f of folders) wanted.album.delete(f);
     for (const p of songs) wanted.song.delete(p);
     try {
-      if (artists.length || folders.length) {
-        const d = await api("POST", "/api/yours/hearts", { artists, folders });
-        const on = new Set(d.artists);
-        for (const a of artists) set("artist", a, on.has(a));
-        for (const [f, v] of Object.entries(d.albums)) set("album", f, v);
-      }
-      if (songs.length) {
-        const on = new Set((await api("GET", `/api/yours/starred?${songs.map((p) => `paths=${encodeURIComponent(p)}`).join("&")}`)).starred);
-        for (const p of songs) set("song", p, on.has(p));
-      }
+      const d = await api("POST", "/api/yours/hearts", { artists, folders, songs });
+      const onArtist = new Set(d.artists), onSong = new Set(d.songs);
+      for (const a of artists) set("artist", a, onArtist.has(a));
+      for (const [f, v] of Object.entries(d.albums)) set("album", f, v);
+      for (const p of songs) set("song", p, onSong.has(p));
     } catch { break; } // hearts stay empty; a tap still works
   }
   asking = null;

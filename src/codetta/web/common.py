@@ -449,9 +449,10 @@ class FavouriteIn(BaseModel):
 
 
 class HeartsIn(BaseModel):
-    """Which of these artists (by name) and album folders are favourites, for the hearts on screen."""
+    """Which of these artists (by name), album folders and songs (paths) are favourites, for the hearts on screen."""
     artists: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=2000)
     folders: list[Annotated[str, Field(max_length=MAX_PATH_CHARS)]] = Field(default=[], max_length=200)
+    songs: list[Annotated[str, Field(max_length=MAX_PATH_CHARS)]] = Field(default=[], max_length=2000)
 
 
 class PlaylistIn(BaseModel):
