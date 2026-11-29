@@ -229,20 +229,22 @@ class MetadataEngine:
                 this format, or the write could not be completed or verified.
         """
         path = Path(path)
-        original = self.load_metadata(path)  # validates path and format
-        if before is not None:
-            before["tags"] = original.tags  # the tags as they were (for undo), without reading the file twice
-        normalized = {key.lower(): _normalize_value(value) for key, value in changes.items()}
-        _check_changes(normalized)
-        if not normalized:
-            return original
+        # Read under the file's lock: a save that finished a moment ago is in ``before`` (for undo).
+        with _lock_for(path):
+            original = self.load_metadata(path)  # validates path and format
+            if before is not None:
+                before["tags"] = original.tags  # the tags as they were (for undo), without reading the file twice
+            normalized = {key.lower(): _normalize_value(value) for key, value in changes.items()}
+            _check_changes(normalized)
+            if not normalized:
+                return original
 
-        def write_and_verify(temp: Path) -> None:
-            self._write_tags(temp, original.format, normalized)
-            self._verify_tags(temp, normalized)
+            def write_and_verify(temp: Path) -> None:
+                self._write_tags(temp, original.format, normalized)
+                self._verify_tags(temp, normalized)
 
-        self._safe_write(path, write_and_verify, batch)
-        return self.load_metadata(path)
+            self._safe_write_locked(path, write_and_verify, batch)
+            return self.load_metadata(path)
 
     def update_tags_and_artwork(self, path: str | Path, changes: Mapping[str, TagValue], image: bytes | None,
                                 before: dict | None = None, batch: WriteBatch | None = None) -> tuple[TrackMetadata, Artwork | None]:
@@ -254,29 +256,30 @@ class MetadataEngine:
             art = parse_image(image) if image is not None else None
         except ArtworkError as exc:
             raise MetadataError(str(exc)) from exc
-        original = self.load_metadata(path)
-        if before is not None:
-            before["tags"] = original.tags
-        normalized = {key.lower(): _normalize_value(value) for key, value in changes.items()}
-        _check_changes(normalized)
+        with _lock_for(path):
+            original = self.load_metadata(path)
+            if before is not None:
+                before["tags"] = original.tags
+            normalized = {key.lower(): _normalize_value(value) for key, value in changes.items()}
+            _check_changes(normalized)
 
-        def write_and_verify(temp: Path) -> None:
-            if normalized:
-                self._write_tags(temp, original.format, normalized)
-            try:
-                audio, format_name = _open_raw(temp)
-                write_picture(audio, format_name, art)
-                audio.save()
-                check, _ = _open_raw(temp)
-                after = read_picture(check, format_name)
-            except (mutagen.MutagenError, ValueError, KeyError) as exc:
-                raise MetadataError(f"Could not save album art to {path}: {exc}") from exc
-            if not (after is None if art is None else (after is not None and after.data == art.data)):
-                raise MetadataError("Album art did not save correctly")
-            self._verify_tags(temp, normalized)  # the same check a tag save makes
+            def write_and_verify(temp: Path) -> None:
+                if normalized:
+                    self._write_tags(temp, original.format, normalized)
+                try:
+                    audio, format_name = _open_raw(temp)
+                    write_picture(audio, format_name, art)
+                    audio.save()
+                    check, _ = _open_raw(temp)
+                    after = read_picture(check, format_name)
+                except (mutagen.MutagenError, ValueError, KeyError) as exc:
+                    raise MetadataError(f"Could not save album art to {path}: {exc}") from exc
+                if not (after is None if art is None else (after is not None and after.data == art.data)):
+                    raise MetadataError("Album art did not save correctly")
+                self._verify_tags(temp, normalized)  # the same check a tag save makes
 
-        self._safe_write(path, write_and_verify, batch)
-        return self.load_metadata(path), art
+            self._safe_write_locked(path, write_and_verify, batch)
+            return self.load_metadata(path), art
 
     # --- Album art --------------------------------------------------------------
 
@@ -298,43 +301,43 @@ class MetadataEngine:
             art = parse_image(image) if image is not None else None
         except ArtworkError as exc:
             raise MetadataError(str(exc)) from exc
-        original = self.load_metadata(path)
+        # The tags are read under the file's lock, so a tag save that just finished isn't
+        # mistaken for this save changing them.
+        with _lock_for(path):
+            original = self.load_metadata(path)
 
-        def write_and_verify(temp: Path) -> None:
-            try:
-                audio, format_name = _open_raw(temp)
-                write_picture(audio, format_name, art)
-                audio.save()
-                check, _ = _open_raw(temp)
-                after = read_picture(check, format_name)
-            except (mutagen.MutagenError, ValueError, KeyError) as exc:
-                raise MetadataError(f"Could not save album art to {path}: {exc}") from exc
-            saved_ok = after is None if art is None else (after is not None and after.data == art.data)
-            if not saved_ok:
-                raise MetadataError("Album art did not save correctly")
-            if self.load_metadata(temp).tags != original.tags:
-                raise MetadataError("Saving album art unexpectedly changed the tags")
+            def write_and_verify(temp: Path) -> None:
+                try:
+                    audio, format_name = _open_raw(temp)
+                    write_picture(audio, format_name, art)
+                    audio.save()
+                    check, _ = _open_raw(temp)
+                    after = read_picture(check, format_name)
+                except (mutagen.MutagenError, ValueError, KeyError) as exc:
+                    raise MetadataError(f"Could not save album art to {path}: {exc}") from exc
+                saved_ok = after is None if art is None else (after is not None and after.data == art.data)
+                if not saved_ok:
+                    raise MetadataError("Album art did not save correctly")
+                if self.load_metadata(temp).tags != original.tags:
+                    raise MetadataError("Saving album art unexpectedly changed the tags")
 
-        self._safe_write(path, write_and_verify, batch)
-        return art
+            self._safe_write_locked(path, write_and_verify, batch)
+            return art
 
     # --- Safe writing -------------------------------------------------------------
-
-    def _safe_write(self, path: Path, write_and_verify: Callable[[Path], None], batch: WriteBatch | None = None) -> None:
-        """Run ``write_and_verify`` on a temp copy of ``path``, then swap it in.
-
-        The original is never edited in place. If anything fails, it is left
-        untouched and the copy is deleted. In a ``batch``, the folder's own flush
-        (which makes the swap permanent) happens once per folder when the batch ends.
-        """
-        with _lock_for(path):
-            self._safe_write_locked(path, write_and_verify, batch)
 
     def batch(self) -> WriteBatch:
         """``with engine.batch() as b: engine.update_tags(p, changes, batch=b)`` for many files."""
         return WriteBatch()
 
     def _safe_write_locked(self, path: Path, write_and_verify: Callable[[Path], None], batch: WriteBatch | None = None) -> None:
+        """Run ``write_and_verify`` on a temp copy of ``path``, then swap it in. The caller holds
+        ``path``'s lock, taken before it read the file, so nothing changes it in between.
+
+        The original is never edited in place. If anything fails, it is left
+        untouched and the copy is deleted. In a ``batch``, the folder's own flush
+        (which makes the swap permanent) happens once per folder when the batch ends.
+        """
         # If ``path`` is a symlink, edit the file it points to. Otherwise the
         # swap below would replace the link itself with a regular file.
         target = Path(os.path.realpath(path))

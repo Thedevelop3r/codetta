@@ -2,6 +2,10 @@
 
 All notable changes to Codetta. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Fix: a cover and tags saved to one song at the same moment** (say, from two devices) could fail with "Saving album art unexpectedly changed the tags". The cover now waits for the tags and keeps them. Undo also puts back the right value when the same tag is saved twice at once.
+
 ## 0.16.0 (2026-11-29)
 
 Genres, favourite albums and songs with a heart, Lyrion support, and a round of fixes.

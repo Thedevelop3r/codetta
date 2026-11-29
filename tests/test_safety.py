@@ -477,6 +477,83 @@ def test_simultaneous_saves_to_one_file_both_land(engine, fixture_copy):
     assert all(tags.get(f"custom{i}") == [f"value {i}"] for i in range(8)), tags
 
 
+def _hold_first_tag_write(engine):
+    """Make the engine's next tag write wait halfway (holding the file's lock) until released.
+    Returns (writing, release): set when it's waiting, and the event that lets it finish."""
+    import threading
+
+    writing, release = threading.Event(), threading.Event()
+    write_tags = engine._write_tags
+
+    def held(*args):
+        if not writing.is_set():
+            writing.set()
+            release.wait(5)
+        write_tags(*args)
+
+    engine._write_tags = held
+    return writing, release
+
+
+def _in_thread(fn, errors):
+    import threading
+
+    def run():
+        try:
+            fn()
+        except Exception as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    t = threading.Thread(target=run)
+    t.start()
+    return t
+
+
+def test_a_cover_saved_during_a_tag_save_keeps_the_new_tags(engine, fixture_copy):
+    """A tag save and a cover save on one file at the same moment: the cover save waits for
+    the tags, instead of failing with "unexpectedly changed the tags"."""
+    import time
+
+    from tests.conftest import FIXTURES_DIR
+
+    path = fixture_copy("sample.flac")
+    writing, release = _hold_first_tag_write(engine)
+    errors = []
+    tags = _in_thread(lambda: engine.update_tags(path, {"title": "New title"}), errors)
+    assert writing.wait(5)
+    cover = _in_thread(lambda: engine.update_artwork(path, (FIXTURES_DIR / "cover.jpg").read_bytes()), errors)
+    time.sleep(0.2)  # the cover save is under way while the tags are still being written
+    release.set()
+    tags.join()
+    cover.join()
+
+    assert not errors
+    assert engine.load_metadata(path).tags["title"] == ["New title"]
+    assert engine.read_artwork(path) is not None
+
+
+def test_undo_remembers_what_a_save_really_replaced(engine, fixture_copy):
+    """Two saves of the same tag at the same moment: the second one's "before" (what undo puts
+    back) is the first one's value, not what the file held before either of them."""
+    import time
+
+    path = fixture_copy("sample.flac")
+    engine.update_tags(path, {"genre": "Pop"})
+    writing, release = _hold_first_tag_write(engine)
+    errors, was = [], {}
+    first = _in_thread(lambda: engine.update_tags(path, {"genre": "Rock"}), errors)
+    assert writing.wait(5)
+    second = _in_thread(lambda: engine.update_tags(path, {"genre": "Jazz"}, before=was), errors)
+    time.sleep(0.2)  # the second save is under way while the first is still writing
+    release.set()
+    first.join()
+    second.join()
+
+    assert not errors
+    assert was["tags"]["genre"] == ["Rock"]
+    assert engine.load_metadata(path).tags["genre"] == ["Jazz"]
+
+
 def test_organize_never_overwrites_a_file_that_appears_after_the_preview(tmp_path):
     """Between previewing and applying, another program saves a file at the
     destination: the move is refused and both files survive untouched."""
