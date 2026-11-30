@@ -31,6 +31,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: Organize could rename files Lidarr names while Lidarr couldn't be reached.** A check that failed (Lidarr restarting, the network) made Codetta forget that Lidarr renames files, until the next hourly check. Codetta now goes by what Lidarr last said in the meantime.
 - **Fix: removing an album from the Inbox also removed any album in a folder inside it**, which the Inbox listed separately. Only the album's own files (its disc folders, cover and so on) go to Recently deleted now.
 - **Fix: one listen ListenBrainz refused could take up to a hundred others with it.** Listens kept while ListenBrainz was unreachable are sent later in batches; when it refused a batch over a single malformed listen, the whole batch was dropped. Such a batch is now sent again one listen at a time, so only the bad one is left out.
+- **Fix: a Discogs token that Discogs stopped accepting broke matching.** Searching for a match, applying a cover and finding an album's other sources ended in a server error, and Deezer's and iTunes' results were lost with it. Discogs is now skipped like any source that's unavailable, and searching Discogs on its own still says the token was turned down.
 
 ## 0.16.1 (2026-11-29)
 

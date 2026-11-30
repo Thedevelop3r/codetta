@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import ProviderError
 
 API = "https://api.discogs.com"
 MIN_INTERVAL = 1.0  # seconds between requests
@@ -54,8 +55,9 @@ _POSITION = re.compile(r"^(?:(?:cd|dvd|disc|disk)\s*)?(\d{1,2})[-.](\d{1,3})$|^(
                        re.IGNORECASE)
 
 
-class DiscogsTokenError(LookupError):
-    """There's no token (searching needs one), or Discogs turned it down."""
+class DiscogsTokenError(ProviderError, LookupError):
+    """There's no token (searching needs one), or Discogs turned it down. A ProviderError too, so
+    every place that copes with a source being unavailable copes with this as well."""
 
 
 def clean_name(name: str) -> str:

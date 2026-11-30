@@ -286,3 +286,21 @@ def test_open_in_harmony_finds_a_store_link_or_explains(album_dir, tmp_path):  #
     res = c.post("/api/harmony", json={"folder": FOLDER}).json()
     q = urllib.parse.parse_qs(urllib.parse.urlparse(res["url"]).query)
     assert res["how"] == "deezer" and q["url"] == ["https://www.deezer.com/album/302127"]
+
+
+def test_a_discogs_token_it_turned_down_never_hides_the_other_sources():
+    import pytest
+
+    from codetta.core.discogs import DiscogsTokenError
+
+    def revoked(url, headers):
+        raise ProviderError("Discogs said no (401)")
+
+    cat = Catalogs(FakeCatalogs(), lambda s: True, discogs=revoked, discogs_token=lambda: "revoked-token")
+    cat._throttle.wait = lambda: None
+    found = cat.search("Fixture Album", "Coda Tester")  # was a server error, with Deezer's and iTunes' finds lost
+    assert {r["id"].split(":")[0] for r in found} == {"deezer", "itunes"}
+    with pytest.raises(DiscogsTokenError, match="turned down the token"):
+        cat.search("Fixture Album", "Coda Tester", only="discogs")  # asked for Discogs alone: say why
+    # Everywhere else, it's handled like any source that's unavailable.
+    assert issubclass(DiscogsTokenError, ProviderError)

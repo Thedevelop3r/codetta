@@ -122,7 +122,13 @@ class Catalogs:
             out += self._itunes_search(album, artist, limit)
         if self.enabled("discogs") and only in (None, "discogs"):
             if self.discogs_token():
-                out += self._discogs_search(album, artist, limit)
+                try:
+                    out += self._discogs_search(album, artist, limit)
+                except discogs_mod.DiscogsTokenError:
+                    if only == "discogs":
+                        raise
+                    # Searching every source: a token Discogs turned down mustn't throw away what
+                    # Deezer and iTunes found. (Settings → Connections says what's wrong with it.)
             elif only == "discogs":
                 raise discogs_mod.DiscogsTokenError("Searching Discogs needs your Discogs token: add it in Settings → Connections → Discogs.")
         return out
