@@ -37,7 +37,8 @@ BACKUPS = "backups"
 KEEP_BACKUPS = 3
 # Big or rebuildable things that don't belong in a settings backup.
 _SKIP = {FILE, BACKUPS, "undo-art", "avatars", "replaced", "deleted", "library-index.sqlite3",
-         "library-index.sqlite3-wal", "library-index.sqlite3-shm"}
+         "library-index.sqlite3-wal", "library-index.sqlite3-shm",
+         "cover-cache", "artist-art"}  # picture caches: up to 200 MB and 5,000 files, made again when needed
 
 
 class ConfigUpgradeError(RuntimeError):
