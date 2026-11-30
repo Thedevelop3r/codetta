@@ -750,3 +750,71 @@ def test_web_players_on_other_sites_can_use_the_music_app_api_but_nothing_else(t
         assert c.put("/api/subsonic", json={"enabled": False}, headers=cross).status_code == 403
         big = c.post("/rest/ping", content=b"x" * (20 * 1024 * 1024), headers={**cross, "Content-Type": "application/x-www-form-urlencoded"})
         assert big.status_code == 413
+
+
+# --- Keys and tokens never follow a redirect to another server ----------------------------------
+
+
+@pytest.fixture
+def two_servers():
+    """A "real" server that redirects every request to an "other" server, which records what it got."""
+    import http.server
+    import threading
+    seen = []
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append({k.lower(): v for k, v in self.headers.items()})
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        do_POST = do_GET
+
+        def log_message(self, *args):
+            pass
+
+    other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Other)
+
+    class Real(Other):
+        def do_GET(self):
+            if self.path.startswith("/moved"):  # a move within the same server is fine
+                return super().do_GET()
+            where = f"http://localhost:{other.server_port}" if self.path.startswith("/away") else ""
+            self.send_response(302)
+            self.send_header("Location", f"{where}/moved{self.path}")
+            self.end_headers()
+
+        do_POST = do_GET
+
+    real = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Real)
+    for s in (real, other):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{real.server_port}", seen
+    for s in (real, other):
+        s.shutdown()
+        s.server_close()
+
+
+@pytest.mark.parametrize("module, error, header", [("slskd", "SlskdError", "X-API-Key"), ("lidarr", "LidarrError", "X-Api-Key"),
+                                                   ("mediaserver", "ServerError", "X-Emby-Token"),
+                                                   ("audiomuse", "AudioMuseError", "Authorization")])
+def test_an_own_server_key_is_never_sent_to_another_server(two_servers, module, error, header):
+    import importlib
+    real, seen = two_servers
+    mod = importlib.import_module(f"codetta.core.{module}")
+    with pytest.raises(getattr(mod, error), match="another address"):
+        mod.http_request("GET", f"{real}/away/api", {header: "secret-key"}, None)
+    assert not seen  # it followed the redirect and handed the key over
+    status, _ = mod.http_request("GET", f"{real}/api", {header: "secret-key"}, None)
+    assert status == 200 and seen[0].get(header.lower()) == "secret-key"  # the same server still works
+
+
+def test_a_provider_token_is_dropped_when_redirected_to_another_host(two_servers):
+    from codetta.core.providers import http_get
+    real, seen = two_servers
+    http_get(f"{real}/away/search", "test", allow_http=True, headers={"Authorization": "Discogs token=secret"})
+    assert seen and "authorization" not in seen[0]  # images and the like still load, without the token
+    seen.clear()
+    http_get(f"{real}/search", "test", allow_http=True, headers={"Authorization": "Discogs token=secret"})
+    assert seen[0]["authorization"] == "Discogs token=secret"

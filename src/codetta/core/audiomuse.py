@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import own_server_opener
 from codetta.core.lidarr import clean_url
 
 TIMEOUT = 8  # seconds: Autoplay would rather fall back to another source than keep music waiting
@@ -41,7 +42,7 @@ def http_request(method: str, url: str, headers: dict, body: bytes | None, timeo
         raise AudioMuseError("The address must start with http:// or https://")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
+        with own_server_opener.open(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
             return resp.status, resp.read(5_000_000)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(100_000) if exc.fp else b""

@@ -36,6 +36,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import own_server_opener
 from codetta.core.library import is_special
 
 NAMES_AUTO = "auto"  # Lidarr names files in its folders when its renaming is on
@@ -59,7 +60,7 @@ def http_request(method: str, url: str, headers: dict, body: bytes | None, timeo
         raise LidarrError("The address must start with http:// or https://")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
+        with own_server_opener.open(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
             return resp.status, resp.read(20_000_000)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(100_000) if exc.fp else b""

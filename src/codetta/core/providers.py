@@ -81,10 +81,44 @@ class _HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         if req.full_url.startswith("https://") and not newurl.startswith("https://"):
             raise ProviderError("The service tried to redirect to an insecure address")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and not _same_host(req.full_url, newurl):
+            # urllib copies every header to the new address; a token (Discogs) is for the service only.
+            new.headers.pop("Authorization", None)
+            new.unredirected_hdrs.pop("Authorization", None)
+        return new
 
 
 _opener = urllib.request.build_opener(_HttpsOnlyRedirects)
+
+
+def _origin(url: str) -> tuple[str, str, int | None]:
+    p = urllib.parse.urlsplit(url)
+    return p.scheme.lower(), (p.hostname or "").lower(), p.port or {"http": 80, "https": 443}.get(p.scheme.lower())
+
+
+def _same_host(a: str, b: str) -> bool:
+    return _origin(a)[1] == _origin(b)[1]
+
+
+class _SameServerRedirects(urllib.request.HTTPRedirectHandler):
+    """For the admin's own servers (slskd, Lidarr, Jellyfin/Emby/Plex/Navidrome, AudioMuse):
+    follow a redirect only within the same server, or from http up to https on the same host.
+
+    urllib sends every header again to wherever a redirect points, API keys and tokens included,
+    so a redirect to anywhere else (a misconfigured proxy, a server that was taken over) would hand
+    them the key."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        (scheme, host, port), (new_scheme, new_host, new_port) = _origin(req.full_url), _origin(newurl)
+        same = new_host == host and ((new_scheme, new_port) == (scheme, port) or (scheme, new_scheme) == ("http", "https"))
+        if not same:
+            raise urllib.error.URLError(f"it redirected to another address ({new_host or newurl}), "
+                                        "and Codetta won't send its key there. Check the address in Settings")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+own_server_opener = urllib.request.build_opener(_SameServerRedirects)
 
 
 def http_get(url: str, user_agent: str, *, accept: str = "application/json", max_bytes: int = MAX_RESPONSE_BYTES,
