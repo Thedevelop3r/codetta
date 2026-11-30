@@ -113,10 +113,21 @@ def register(app, shared) -> None:
         g = inbox.update(key, status=MATCHING, note="")
         if g is None:
             return
+
+        def settle(**changes) -> bool:
+            # Only if nothing took the album over while it was being looked up: a Soulseek request
+            # claiming it (back to waiting) or a re-read of the folder (new files, a new group). The
+            # answer was for files that may have been half there, and the next round looks again.
+            with inbox.lock:
+                if inbox.groups.get(key) is not g or g.status != MATCHING:
+                    return False
+                inbox.update(key, **changes)
+                return True
+
         title, artist = inbox_tags(g.paths)
         if not connections.enabled("musicbrainz") and not catalogs.available():
-            inbox.update(key, status=LOCAL, title=title, artist=artist,
-                         note="Online lookups are off, so this files by its own tags.")
+            settle(status=LOCAL, title=title, artist=artist,
+                   note="Online lookups are off, so this files by its own tags.")
             return
         try:
             found = mb_search(MBSearchIn(paths=g.paths)) if (title or artist) else {"candidates": []}
@@ -133,22 +144,22 @@ def register(app, shared) -> None:
                 if heard["candidates"] and (not cands or heard["candidates"][0]["score"] >= cands[0]["score"]):
                     cands, recordings = heard["candidates"], heard["recordings"]
             if not cands:
-                inbox.update(key, status=NO_MATCH, title=title, artist=artist,
-                             note="Couldn't find this online. Tap Search to look for it yourself, or keep its own tags.")
+                settle(status=NO_MATCH, title=title, artist=artist,
+                       note="Couldn't find this online. Tap Search to look for it yourself, or keep its own tags.")
                 return
             best = cands[0]
             proposal = mb_preview(MBProposalIn(paths=g.paths, release=best["id"], recordings=recordings))
             files = [f for f in proposal["files"] if not f["error"]]
             exact = confident_match(best, files)
-            inbox.update(key, status=READY if exact else REVIEW, title=best["title"], artist=best["artist"],
-                         release=best, score=best["score"], recordings=recordings,
-                         note="" if exact else "Codetta isn't sure this is the right album. Tap Review to check.")
-            if exact and inbox_auto(key):
+            settled = settle(status=READY if exact else REVIEW, title=best["title"], artist=best["artist"],
+                             release=best, score=best["score"], recordings=recordings,
+                             note="" if exact else "Codetta isn't sure this is the right album. Tap Review to check.")
+            if settled and exact and inbox_auto(key):
                 inbox_file(key, automatic=True)
         except HTTPException as exc:
             if exc.status_code == 409 and key in inbox_filing:
                 return  # someone tapped "File" a moment earlier: that filing carries on
-            inbox.update(key, status=INBOX_ERROR, title=title, artist=artist, note=str(exc.detail))
+            settle(status=INBOX_ERROR, title=title, artist=artist, note=str(exc.detail))
 
     def inbox_auto(key: str) -> bool:
         """File a confident match without asking? Soulseek downloads follow the
@@ -258,7 +269,10 @@ def register(app, shared) -> None:
                 soulseek_matched(nxt)
             except Exception as exc:  # never let one album stop the queue
                 log.warning("Inbox: couldn't look up %s: %s", nxt, exc)
-                inbox.update(nxt, status=INBOX_ERROR, note="Something went wrong looking this up")
+                with inbox.lock:
+                    g = inbox.groups.get(nxt)
+                    if g is not None and g.status == MATCHING:  # not if it was taken over meanwhile
+                        inbox.update(nxt, status=INBOX_ERROR, note="Something went wrong looking this up")
 
     def inbox_summary(keys: list[str]) -> None:
         """One notification when a round of lookups ends (auto-filed albums have their own)."""

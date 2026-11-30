@@ -3,11 +3,14 @@
 
 import json
 import shutil
+import threading
 import time
+import urllib.parse
 
 import pytest
 from fastapi.testclient import TestClient
 
+from codetta.core.providers import ProviderError
 from codetta.web.app import Settings, create_app
 from tests.conftest import FIXTURES_DIR
 from tests.test_inbox import ALBUM_DIR, music  # noqa: F401 (fixture)
@@ -54,11 +57,11 @@ def client(music, tmp_path):  # noqa: F811
     downloads.mkdir()
     opened = []
 
-    def make(**kw):
+    def make(mb=None, **kw):
         fake = DownloadingSlskd(music / ALBUM_DIR, downloads, **kw)
         app = create_app(Settings(music_dir=music, config_dir=tmp_path / "config", inbox_settle_seconds=0,
                                   inbox_dir=downloads, slskd_poll_seconds=0.02),
-                         fetch_mb=FakeMB(), fetch_art=lambda url: None, slskd_request=fake)
+                         fetch_mb=mb or FakeMB(), fetch_art=lambda url: None, slskd_request=fake)
         c = TestClient(app)
         c.__enter__()
         opened.append(c)
@@ -86,6 +89,16 @@ def wait_for(c, job_id, done, timeout=10):
             return job
         assert time.time() < end, job
         time.sleep(0.05)
+
+
+def pause_soulseek(c):
+    """Stop the Soulseek worker (the next pick, search or skip starts it again), so a test can put
+    files in the inbox without the worker finding them half-way through."""
+    c.app.state.soulseek_stop()
+    end = time.time() + 5
+    while any(t.name == "codetta-soulseek" for t in threading.enumerate()):
+        assert time.time() < end
+        time.sleep(0.01)
 
 
 def reviewable(job):
@@ -135,21 +148,56 @@ def test_turning_soulseek_off_stops_every_request_to_slskd(client):
 
 
 def test_picking_another_source_after_a_download_finished_clears_it_from_the_inbox(client, tmp_path):
-    import os
     c, fake = client(sellers=("seller", "seller2"))
     connect(c)
     fake.deliver = False
     job = c.post("/api/slskd/search", json={"query": "Coda Tester Fixture Album"}).json()["job"]
     wait_for(c, job["id"], lambda j: j["status"] == "fetched")
+    pause_soulseek(c)  # the pick has to come before Codetta finds these in the inbox
     first = tmp_path / "downloads" / "Fixture Album seller"  # slskd moving them in, a moment late
     shutil.copytree(fake.source, first)
-    for f in first.iterdir():
-        os.utime(f, (time.time() - 3600,) * 2)  # so this request doesn't take them as its download first
     fake.deliver = True
     assert c.post(f"/api/slskd/jobs/{job['id']}/pick", json={"index": 1}).status_code == 200
     job = wait_for(c, job["id"], reviewable)
     assert job["current"]["username"] == "seller2"
     assert not any(first.glob("*.flac"))  # stayed in the inbox as a second copy of the album
+
+
+class FirstLookupWaits(FakeMB):
+    """The first album search waits until the test lets it go, then fails. (Answers are cached, so
+    a failure is what lets the next lookup ask again.)"""
+
+    def __init__(self):
+        super().__init__()
+        self.started, self.go = threading.Event(), threading.Event()
+        self.first = True
+
+    def __call__(self, url):
+        if self.first and urllib.parse.urlparse(url).path.endswith("/release"):
+            self.first = False
+            self.urls.append(url)
+            self.started.set()
+            assert self.go.wait(10)
+            raise ProviderError("MusicBrainz is busy right now.")
+        return super().__call__(url)
+
+
+def test_a_download_claimed_while_it_was_being_looked_up_is_looked_up_again(client, tmp_path):
+    mb = FirstLookupWaits()
+    c, fake = client(mb=mb)
+    connect(c)
+    fake.deliver = False
+    job = c.post("/api/slskd/search", json={"query": "Coda Tester Fixture Album"}).json()["job"]
+    wait_for(c, job["id"], lambda j: j["status"] == "fetched")
+    pause_soulseek(c)
+    shutil.copytree(fake.source, tmp_path / "downloads" / "Fixture Album seller")
+    c.get("/api/inbox")  # the Inbox page finds the files first and starts looking them up
+    assert mb.started.wait(5)
+    c.app.state.soulseek_start()  # the request claims them while that lookup is still going
+    wait_for(c, job["id"], lambda j: j["status"] == "arrived")
+    mb.go.set()  # the lookup from before fails
+    job = wait_for(c, job["id"], reviewable)  # its error used to stay, and the request stuck with it
+    assert job["inbox"]["release"]["title"]  # looked up again, and found this time
 
 
 def test_search_download_review_import(client, music):  # noqa: F811
