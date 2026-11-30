@@ -71,6 +71,31 @@ def test_playlist_update_add_remove_and_delete():
     assert not store.update_playlist(999)
 
 
+def test_a_playlist_change_that_fails_half_way_changes_nothing(tmp_path):
+    import sqlite3
+    store = Listening(tmp_path / "listening.sqlite3")
+    pid = store.create_playlist("Road", ["a", "b", "c"])
+    real = store.db
+
+    class FullDisk:  # the old songs are deleted, then writing the new list fails
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        def executemany(self, *args):
+            raise sqlite3.OperationalError("database or disk is full")
+
+    store.db = FullDisk()
+    for change in (lambda: store.replace_playlist(pid, ["z"], name="New"),
+                   lambda: store.update_playlist(pid, add=["d"]),
+                   lambda: store.create_playlist("Other", ["x"])):
+        with pytest.raises(sqlite3.OperationalError):
+            change()
+    store.db = real
+    pl = store.playlist(pid)
+    assert (pl.name, pl.paths) == ("Road", ["a", "b", "c"])  # was renamed and left empty
+    assert [p.name for p in store.playlists()] == ["Road"]  # no empty "Other" either
+
+
 def test_survives_a_restart(tmp_path):
     db = tmp_path / "listening.sqlite3"
     Listening(db).star("s", ["A/1.flac"])
