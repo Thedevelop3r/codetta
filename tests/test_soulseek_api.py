@@ -28,6 +28,7 @@ class DownloadingSlskd(FakeSlskd):
                                      for n in names]} for i, u in enumerate(sellers)])
         self.source, self.dl, self.fail = source, downloads, set(fail)
         self.hold = False  # True: searches stay open until the test closes them
+        self.deliver = True  # False: slskd says it's done, but the files aren't in the inbox yet
 
     def __call__(self, method, url, headers, body):
         out = super().__call__(method, url, headers, body)
@@ -39,7 +40,7 @@ class DownloadingSlskd(FakeSlskd):
             if user in self.fail:
                 self.finish(user, "Completed, Rejected")
             else:
-                for t in json.loads(body):
+                for t in json.loads(body) if self.deliver else []:
                     folder, name = t["filename"].rsplit("\\", 2)[-2:]
                     (self.dl / folder).mkdir(parents=True, exist_ok=True)
                     shutil.copy2(self.source / name, self.dl / folder / name)
@@ -131,6 +132,24 @@ def test_turning_soulseek_off_stops_every_request_to_slskd(client):
         search["done"] = True
     c.put("/api/connections", json={"enabled": {"slskd": True}})
     wait_for(c, job["id"], reviewable)  # and carries on when it's back on
+
+
+def test_picking_another_source_after_a_download_finished_clears_it_from_the_inbox(client, tmp_path):
+    import os
+    c, fake = client(sellers=("seller", "seller2"))
+    connect(c)
+    fake.deliver = False
+    job = c.post("/api/slskd/search", json={"query": "Coda Tester Fixture Album"}).json()["job"]
+    wait_for(c, job["id"], lambda j: j["status"] == "fetched")
+    first = tmp_path / "downloads" / "Fixture Album seller"  # slskd moving them in, a moment late
+    shutil.copytree(fake.source, first)
+    for f in first.iterdir():
+        os.utime(f, (time.time() - 3600,) * 2)  # so this request doesn't take them as its download first
+    fake.deliver = True
+    assert c.post(f"/api/slskd/jobs/{job['id']}/pick", json={"index": 1}).status_code == 200
+    job = wait_for(c, job["id"], reviewable)
+    assert job["current"]["username"] == "seller2"
+    assert not any(first.glob("*.flac"))  # stayed in the inbox as a second copy of the album
 
 
 def test_search_download_review_import(client, music):  # noqa: F811
