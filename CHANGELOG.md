@@ -27,6 +27,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: filing an album from the Inbox (or a Soulseek download) after reviewing its match wrote the tags a second time, with the default choices**, undoing what you'd picked in the review (fields left out, "only fill empty tags", a file left alone), and adding a second entry to Activity. It now files the album with the tags exactly as the review wrote them.
 - **Fix: filing after a review failed for a Deezer, iTunes or Discogs match**, with "That isn't a MusicBrainz release", after the tags had already been written, so the album stayed in the Inbox.
 - **Security: on Windows, a request could reach files outside the music folder on another drive.** A path like `D:/folder/song.flac` passed the checks and was joined into `D:folder\song.flac`: it could be played, have its lyrics read, or (with ReplayGain) have its tags written. Codetta for Windows now refuses any path with a `:` in it, which is never part of a real file name there.
+- **Fix: putting files back from Recently deleted could move some without recording it**, and then fail with a server error, when the batch also held files from an inbox folder that's no longer set up. Each file that can't go back is now reported on its own, and the rest are logged in Activity (and can be undone) as usual.
 
 ## 0.16.1 (2026-11-29)
 

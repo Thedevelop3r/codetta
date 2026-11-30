@@ -36,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from codetta.core.atomicwrite import rename_no_replace as _rename_no_replace
-from codetta.core.library import is_special
+from codetta.core.library import LibraryPathError, is_special
 from codetta.core.engine import SUPPORTED_EXTENSIONS, file_lock
 
 PRESETS: tuple[tuple[str, str], ...] = (
@@ -494,7 +494,7 @@ def apply_moves(root: Root, moves: list[Move]) -> list[MoveResult]:
                 r.ok = True
                 r.moved.append((m.src, m.dst))
                 left.append(m.src.rsplit("/", 1)[0] if "/" in m.src else "")
-            except OSError as exc:
+            except (OSError, LibraryPathError) as exc:  # e.g. "@inbox/…" once no inbox folder is set up
                 r.error = exc.strerror if getattr(exc, "strerror", None) else str(exc)
             if r.ok:
                 for a, b in m.companions:
@@ -502,7 +502,7 @@ def apply_moves(root: Root, moves: list[Move]) -> list[MoveResult]:
                         _move_one(root, a, b)
                         r.moved.append((a, b))
                         left.append(a.rsplit("/", 1)[0] if "/" in a else "")
-                    except OSError:
+                    except (OSError, LibraryPathError):
                         pass  # an extra that can't move stays where it is
             results.append(r)
         remove_empty_dirs(root, left)
@@ -524,7 +524,7 @@ def undo_moves(root: Root, moves: list[list[str]]) -> tuple[list[tuple[str, str,
                 reverse.append([dst, src])
                 left.append(dst.rsplit("/", 1)[0] if "/" in dst else "")
                 report.append((src, dst, True, None))
-            except OSError as exc:
+            except (OSError, LibraryPathError) as exc:
                 report.append((src, dst, False, str(exc) if not getattr(exc, "strerror", None) else exc.strerror))
         remove_empty_dirs(root, left)
     reverse.reverse()
