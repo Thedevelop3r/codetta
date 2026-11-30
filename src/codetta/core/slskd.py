@@ -687,7 +687,16 @@ class Soulseek:
         wanted = {f["filename"] for f in cand["files"]}
         source = self._snapshot.get(cand["username"], []) if self._snapshot is not None \
             else self.client().downloads(cand["username"])
-        return [t for t in source if t.get("filename") in wanted]
+        # slskd keeps finished transfers in its list until they're cleared, so an earlier try at
+        # the same file (one that failed, say) can be listed next to this one: go by the newest.
+        newest: dict[str, tuple[float, dict]] = {}
+        for t in source:
+            name = t.get("filename")
+            if name in wanted:
+                when = _when(t.get("requestedAt")) or _when(t.get("enqueuedAt")) or 0.0
+                if name not in newest or when >= newest[name][0]:  # a tie: the later in the list
+                    newest[name] = (when, t)
+        return [t for _, t in newest.values()]
 
     def cancel_transfers(self, job: Job) -> None:
         """Stop the current source: cancel what's still coming, and note what already arrived

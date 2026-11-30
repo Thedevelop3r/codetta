@@ -180,6 +180,28 @@ def test_failed_download_moves_to_next_candidate(setup):
     assert job.status == FAILED and notes and "couldn't get" in notes[-1]
 
 
+def test_an_earlier_failed_try_at_the_same_files_never_fails_a_new_download(setup):
+    fake, store, sk, clock, notes = setup
+    job = sk.search("T-Pain Epiphany")
+    fake.searches[job.id]["done"] = True
+    sk.tick(lambda j: None)
+    assert job.current["username"] == "flacfan"
+    # slskd still lists last week's try at the same files, which failed, next to the new one.
+    new = fake.downloads["flacfan"]
+    old = [{**t, "id": "old-" + t["id"], "state": "Completed, Errored", "requestedAt": "2026-11-01T10:00:00.0000000"}
+           for t in new]
+    for t in new:
+        t["requestedAt"] = "2026-11-30T10:00:00.0000000"
+    fake.downloads["flacfan"] = old + new
+    sk.tick(lambda j: None)
+    assert job.status == DOWNLOADING and job.current["username"] == "flacfan"  # gave up on flacfan at once
+    fake.finish("flacfan")
+    for t in old:
+        t["state"] = "Completed, Errored"  # finish() touched every listed transfer: put the old ones back
+    sk.tick(lambda j: None)
+    assert job.status == FETCHED
+
+
 def test_stalled_queue_gives_way(setup):
     fake, store, sk, clock, notes = setup
     job = sk.search("T-Pain Epiphany")

@@ -39,6 +39,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: turning Soulseek off in Settings → Connections didn't stop downloads already under way.** Codetta kept asking slskd about them every few seconds, including right after it started. It now leaves slskd alone while Soulseek is off, and carries on where it left off when it's turned back on.
 - **Fix: setting a new cover deleted every other picture in the file**: the back cover, booklet scans and artist photos, from a MusicBrainz match, the editor or Find covers alike. Undo only puts the cover back, so they were lost for good. A new cover now replaces only the old cover, in FLAC, MP3 (and the other ID3 formats) and Ogg files. Removing the cover still removes them all.
 - **Fix: choosing another source (or the next one) for a Soulseek download that had just finished left it in the Inbox**, next to the one you chose, as a second copy of the album. What came from the source you moved away from is now set aside in Recently deleted, as it already was while a download was still running.
+- **Fix: a Soulseek download could be given up on at once when slskd still listed an earlier failed try at the same files**, say from asking for the same album again. Codetta now goes by the newest transfer of each file.
 
 ## 0.16.1 (2026-11-29)
 
