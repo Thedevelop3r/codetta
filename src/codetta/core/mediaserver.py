@@ -141,7 +141,7 @@ class SubsonicClient:
         if not isinstance(r, dict):
             raise ServerError("That doesn't look like a Subsonic server. For Navidrome, use the address you open it at.")
         if r.get("status") != "ok":
-            err = r.get("error") or {}
+            err = r.get("error") if isinstance(r.get("error"), dict) else {}
             code = err.get("code")
             if code == 41 and not self.plain:  # token sign-in not supported: try once with the password
                 self.plain = True
@@ -161,13 +161,16 @@ class SubsonicClient:
                 "lms": "LMS", "funkwhale": "Funkwhale"}.get(name.lower(), name)
         info = Info(name=name, version=str(r.get("serverVersion") or r.get("version") or ""))
         try:
-            folders = self.call("getMusicFolders").get("musicFolders", {}).get("musicFolder") or []
+            folders = self.call("getMusicFolders").get("musicFolders")
+            folders = (folders if isinstance(folders, dict) else {}).get("musicFolder") or []
+            if isinstance(folders, dict):  # one folder: some servers send it alone, not in a list
+                folders = [folders]
             info.libraries = [Library(str(f.get("id")), str(f.get("name") or "Music")) for f in folders if isinstance(f, dict)]
         except ServerError:
             pass
         try:
-            user = self.call("getUser", username=self.username).get("user") or {}
-            if user.get("adminRole") is False and name == "Navidrome":
+            user = self.call("getUser", username=self.username).get("user")
+            if isinstance(user, dict) and user.get("adminRole") is False and name == "Navidrome":
                 info.can_scan = False
                 info.note = ("This user isn't an admin, and Navidrome only lets admins start scans. Use an admin "
                              "user, or leave it to Navidrome's own watcher and schedule.")
