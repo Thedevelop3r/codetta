@@ -26,10 +26,8 @@ readable by its owner only. The API key is never sent back to the page.
 from __future__ import annotations
 
 import json
-import os
 import posixpath
 import re
-import tempfile
 import threading
 import time
 import urllib.error
@@ -37,6 +35,8 @@ import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import own_server_opener
 from codetta.core.library import is_special
 
 NAMES_AUTO = "auto"  # Lidarr names files in its folders when its renaming is on
@@ -60,7 +60,7 @@ def http_request(method: str, url: str, headers: dict, body: bytes | None, timeo
         raise LidarrError("The address must start with http:// or https://")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
+        with own_server_opener.open(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
             return resp.status, resp.read(20_000_000)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(100_000) if exc.fp else b""
@@ -172,16 +172,7 @@ class LidarrStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".lidarr-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"settings": asdict(self.settings)}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"settings": asdict(self.settings)}), private=True)
 
 
 # --- Where Lidarr's folders are in the library ----------------------------------------------
@@ -244,6 +235,10 @@ class Lidarr:
         self.request = request
         self.quiet = quiet  # None: SYNC_QUIET_SECONDS (read when used, so tests can shorten it)
         self.check_result = Check()
+        # The last answer Lidarr gave. A check that fails (Lidarr restarting, the network) says
+        # nothing about its folders or renaming, so those keep following this one meanwhile:
+        # otherwise Codetta would rename files Lidarr names, until the next hourly check.
+        self.known = Check()
         self._pending: set[str] = set()
         self._last_change = 0.0
         self._cv = threading.Condition()
@@ -262,7 +257,7 @@ class Lidarr:
 
     def check(self) -> Check:
         if not self.store.configured:
-            self.check_result = Check(error="Add your Lidarr's address and its API key.", at=time.time())
+            self.check_result = self.known = Check(error="Add your Lidarr's address and its API key.", at=time.time())
             return self.check_result
         c = self.client()
         try:
@@ -273,6 +268,8 @@ class Lidarr:
                            roots=[Root(r, find_folder(r, artists, self.music_dir)) for r in roots])
         except LidarrError as exc:
             result = Check(error=str(exc), at=time.time())
+        else:
+            self.known = result
         self.check_result = result
         return result
 
@@ -307,7 +304,7 @@ class Lidarr:
 
     def folders(self) -> list[tuple[str, str]]:
         """(library folder, Lidarr path) for each of Lidarr's root folders found in the library."""
-        return [(r.folder, r.lidarr.rstrip("/")) for r in self.check_result.roots if r.folder is not None]
+        return [(r.folder, r.lidarr.rstrip("/")) for r in self.known.roots if r.folder is not None]
 
     def managed(self, rel: str) -> bool:
         """Is this library path inside one of Lidarr's folders?"""
@@ -315,7 +312,7 @@ class Lidarr:
 
     def names_files(self, rel: str) -> bool:
         """Should Codetta leave this file's name and folder to Lidarr?"""
-        return (self.active and self.check_result.ok and self.check_result.renames
+        return (self.active and self.known.ok and self.known.renames
                 and self.store.settings.names == NAMES_AUTO and self.managed(rel))
 
     def lidarr_path(self, rel_folder: str) -> str | None:

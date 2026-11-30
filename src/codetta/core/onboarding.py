@@ -8,10 +8,10 @@ after creating the account; existing installs see only the steps added since
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 STEPS = ("connections", "organize", "library", "inbox", "health", "acoustid", "slskd", "lidarr", "listen", "autoplay")  # in the order they're shown
 # "acoustid" (connect your AcoustID account) is only shown while AcoustID is on and not connected yet.
@@ -36,8 +36,4 @@ class OnboardingStore:
             raise ValueError(f"Unknown step: {step}")
         with self._lock:
             self.done.add(step)
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".onboarding-", dir=self.file.parent)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump({"done": sorted(self.done)}, f)
-            os.replace(tmp, self.file)
+            atomic_write(self.file, json.dumps({"done": sorted(self.done)}))

@@ -32,6 +32,7 @@ import webbrowser
 from pathlib import Path
 
 from codetta.cli.run import DEFAULT_PORT, _free, default_config_dir, default_music_dir
+from codetta.core.atomicwrite import atomic_write
 
 PORTABLE_FOLDER = "Codetta Data"
 log = logging.getLogger("codetta")
@@ -81,7 +82,7 @@ def read_prefs(config: Path) -> dict:
 def save_prefs(config: Path, **values) -> None:
     prefs = {**read_prefs(config), **values}
     try:
-        (config / "desktop.json").write_text(json.dumps(prefs, indent=1), "utf-8")
+        atomic_write(config / "desktop.json", json.dumps(prefs, indent=1))
     except OSError:
         pass
 
@@ -146,9 +147,8 @@ def _running(config: Path) -> str | None:
 def _write_running(config: Path, port: int, token: str) -> None:
     path = config / "running.json"
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)  # owner only: it holds the window's key
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"port": port, "token": token, "pid": os.getpid()}, f)
+        # Owner only: it holds the window's key. Swapped in whole, so a second launch never reads half of it.
+        atomic_write(path, json.dumps({"port": port, "token": token, "pid": os.getpid()}), private=True)
     except OSError:
         pass
 

@@ -18,13 +18,14 @@ iTunes produce (see catalogs.py), so the review, safe writing and undo all work 
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import ProviderError
 
 API = "https://api.discogs.com"
 MIN_INTERVAL = 1.0  # seconds between requests
@@ -54,8 +55,9 @@ _POSITION = re.compile(r"^(?:(?:cd|dvd|disc|disk)\s*)?(\d{1,2})[-.](\d{1,3})$|^(
                        re.IGNORECASE)
 
 
-class DiscogsTokenError(LookupError):
-    """There's no token (searching needs one), or Discogs turned it down."""
+class DiscogsTokenError(ProviderError, LookupError):
+    """There's no token (searching needs one), or Discogs turned it down. A ProviderError too, so
+    every place that copes with a source being unavailable copes with this as well."""
 
 
 def clean_name(name: str) -> str:
@@ -249,16 +251,7 @@ class DiscogsToken:
 
     def save(self, token: str) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".discogs-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"token": token}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"token": token}), private=True)
             self.saved = token
 
 

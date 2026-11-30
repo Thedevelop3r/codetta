@@ -10,7 +10,7 @@ from pathlib import Path
 from fastapi import HTTPException
 
 from codetta.core.library import is_special
-from codetta.core.catalogs import is_catalog_id
+from codetta.core.catalogs import is_catalog_id, release_id_from
 from codetta.core.inbox import (
     DOWNLOADING,
     FILED,
@@ -29,7 +29,6 @@ from codetta.core.inbox import (
 from codetta.core.library import INBOX as INBOX_ALIAS
 from codetta.core.library import LibraryPathError
 from codetta.core.matching import LEVELS, MatchingStore, confident
-from codetta.core.musicbrainz import parse_release_id
 from codetta.core.organize import Move, apply_moves, prune_replaced
 from codetta.core.slskd import IMPORTED as SK_IMPORTED
 from codetta.core.slskd import SlskdError, folder_progress
@@ -162,7 +161,8 @@ def register(app, shared) -> None:
     inbox_filing: set[str] = set()
     inbox_filing_lock = threading.Lock()
 
-    def inbox_file(key: str, release: str | None = None, recordings: dict | None = None, automatic: bool = False) -> dict:
+    def inbox_file(key: str, release: str | None = None, recordings: dict | None = None, automatic: bool = False,
+                   tagged: bool = False) -> dict:
         """File one album. A second request for the same album while it's being filed (a double
         tap, or "File all" while it's filing itself) is turned away instead of running twice."""
         with inbox_filing_lock:
@@ -170,18 +170,18 @@ def register(app, shared) -> None:
                 raise HTTPException(409, "This album is already being filed.")
             inbox_filing.add(key)
         try:
-            return inbox_file_locked(key, release, recordings, automatic)
+            return inbox_file_locked(key, release, recordings, automatic, tagged)
         finally:
             with inbox_filing_lock:
                 inbox_filing.discard(key)
 
-    def inbox_file_locked(key: str, release: str | None, recordings: dict | None, automatic: bool) -> dict:
+    def inbox_file_locked(key: str, release: str | None, recordings: dict | None, automatic: bool, tagged: bool = False) -> dict:
         g = inbox.groups.get(key)
         if g is None:
             raise HTTPException(404, "That album is no longer in the inbox")
         release = release or (g.release or {}).get("id")
         notes, moved_to, applied = [], None, None
-        if release:
+        if release and not tagged:  # after a review, the tags are already written as chosen there
             res = mb_apply(MBProposalIn(paths=g.paths, release=release, recordings=recordings or g.recordings))
             applied = res.get("release")  # the full summary of what was written
             if res["failed"]:
@@ -429,10 +429,10 @@ def register(app, shared) -> None:
         require_library()
         release = None
         if body.release:
-            release = parse_release_id(body.release)
+            release = release_id_from(body.release)
             if not release:
                 raise HTTPException(422, "That isn't a MusicBrainz release.")
-        result = inbox_file(body.key, release, body.recordings or None)
+        result = inbox_file(body.key, release, body.recordings or None, tagged=body.tagged)
         return {**result, "inbox": inbox_out()}
 
     @app.post("/api/inbox/accept-ready")
@@ -460,8 +460,12 @@ def register(app, shared) -> None:
             raise HTTPException(409, "It's being matched or filed right now. Try again in a moment.")
         base = inbox.settings.folder
         if g.key != base and g.key.startswith(base + "/"):
+            # Its folder with everything in it (disc folders, the cover, the .cue), except folders
+            # that are inbox items of their own ("Artist/" with a stray track, "Artist/Album/").
+            others = {k for k in inbox.groups if k.startswith(g.key + "/")}
             rels = []
-            for dirpath, _, names in os.walk(library.resolve(g.key)):
+            for dirpath, dirs, names in os.walk(library.resolve(g.key)):
+                dirs[:] = [d for d in dirs if library.relative(Path(dirpath) / d) not in others]
                 rels += [library.relative(Path(dirpath) / n) for n in names]
         else:
             rels = [p for p in g.paths if p.startswith(base + "/")]

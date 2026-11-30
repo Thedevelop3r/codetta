@@ -77,6 +77,20 @@ def test_too_many_wrong_passwords_lock_out_for_a_while(client):
     assert body["status"] == "failed" and "Too many" in body["error"]["message"]
 
 
+def test_a_picture_link_never_resets_the_count_of_wrong_passwords(client):
+    from urllib.parse import parse_qs, urlsplit
+    pw = turn_on(client)
+    artist, _, _ = first_song_ids(client, pw)
+    url = j(client, "getArtistInfo2", pw, id=artist)["artistInfo2"]["largeImageUrl"]
+    picture = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}  # handed out to apps, opens without a password
+    for _ in range(6):
+        for _ in range(4):
+            client.get("/rest/ping", params={"u": "owner", "p": "wrong", "f": "json"})
+        client.get("/rest/getCoverArt", params=picture)  # used to wipe the count: endless guessing
+    body = client.get("/rest/ping", params={"u": "owner", "p": pw, "f": "json"}).json()["subsonic-response"]
+    assert body["status"] == "failed" and "Too many" in body["error"]["message"]
+
+
 def test_xml_is_the_default(client):
     pw = turn_on(client)
     r = client.get("/rest/ping", params={"u": "owner", "p": pw})
@@ -163,6 +177,19 @@ def test_login_rules_and_xml_escaping():
         check_login({"u": "a", "p": "x"}, "a", "")  # no app password yet: nothing gets in
     xml = to_xml({"status": "ok", "song": [{"title": 'A & "B" <C>'}]})
     assert ET.fromstring(xml).find("{http://subsonic.org/restapi}song").get("title") == 'A & "B" <C>'
+
+
+def test_xml_stays_readable_with_control_characters_in_tags():
+    # Old or badly tagged files carry them (a bell, a form feed). XML allows none, so one such
+    # title made a whole album list or search result unreadable for every app using XML.
+    body = {"status": "ok", "song": [{"title": "Bad\x07Title", "artist": "Tab\tand\nnewline"}],
+            "lyrics": {"value": "verse\x0cchorus\x1b"}, "genres": ["Rock\x01"]}
+    root = ET.fromstring(to_xml(body))
+    ns = "{http://subsonic.org/restapi}"
+    assert root.find(f"{ns}song").get("title") == "BadTitle"
+    assert root.find(f"{ns}song").get("artist") == "Tab\tand\nnewline"  # allowed in XML: kept
+    assert root.find(f"{ns}lyrics").text == "versechorus"
+    assert root.find(f"{ns}genres").text == "Rock"
 
 
 # --- 0.13: the full integration ------------------------------------------------------------------

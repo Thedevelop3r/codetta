@@ -23,9 +23,7 @@ in the config folder, readable by its owner only.
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import threading
 import time
 import urllib.error
@@ -36,6 +34,9 @@ from collections.abc import Callable
 from datetime import datetime
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import own_server_opener
 
 # Job statuses.
 SEARCHING = "searching"
@@ -101,7 +102,7 @@ def http_request(method: str, url: str, headers: dict, body: bytes | None, timeo
         raise SlskdError("The address must start with http:// or https://")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
+        with own_server_opener.open(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
             return resp.status, resp.read(20_000_000)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(100_000) if exc.fp else b""
@@ -507,17 +508,8 @@ class SoulseekStore:
         with self.lock:
             data = {"settings": asdict(self.settings), "jobs": {k: asdict(j) for k, j in self.jobs.items()},
                     "blocked": sorted(self.blocked)}
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".slskd-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(data, f, ensure_ascii=False)
-                os.replace(tmp, self.file)
-                self._saved = time.time()
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps(data, ensure_ascii=False), private=True)
+            self._saved = time.time()
 
     def add_job(self, query: str, upgrade: str = "") -> Job:
         with self.lock:
@@ -695,7 +687,16 @@ class Soulseek:
         wanted = {f["filename"] for f in cand["files"]}
         source = self._snapshot.get(cand["username"], []) if self._snapshot is not None \
             else self.client().downloads(cand["username"])
-        return [t for t in source if t.get("filename") in wanted]
+        # slskd keeps finished transfers in its list until they're cleared, so an earlier try at
+        # the same file (one that failed, say) can be listed next to this one: go by the newest.
+        newest: dict[str, tuple[float, dict]] = {}
+        for t in source:
+            name = t.get("filename")
+            if name in wanted:
+                when = _when(t.get("requestedAt")) or _when(t.get("enqueuedAt")) or 0.0
+                if name not in newest or when >= newest[name][0]:  # a tie: the later in the list
+                    newest[name] = (when, t)
+        return [t for _, t in newest.values()]
 
     def cancel_transfers(self, job: Job) -> None:
         """Stop the current source: cancel what's still coming, and note what already arrived

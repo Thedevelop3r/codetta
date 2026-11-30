@@ -14,15 +14,15 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import queue
-import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 log = logging.getLogger("codetta")
 
@@ -103,16 +103,7 @@ class Scrobbler:
         self._save()
 
     def _save(self) -> None:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".listenbrainz-", dir=self.file.parent)
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump({"token": self._token, "user_name": self.user_name}, f)
-            os.replace(tmp, self.file)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        atomic_write(self.file, json.dumps({"token": self._token, "user_name": self.user_name}), private=True)
 
     def validate(self) -> str:
         """The ListenBrainz user name the token belongs to; ListenBrainzError if it's not valid."""
@@ -180,21 +171,26 @@ class Scrobbler:
                 self._keep([body])
 
     def _send(self, body: dict) -> bool:
+        """Sent, or refused as malformed (dropped, not retried forever)."""
+        return self._submit(body) in (200, 400)
+
+    def _submit(self, body: dict) -> int | None:
+        """ListenBrainz's answer (200: taken), or None when it couldn't be asked."""
         if not self.ready:
-            return False
+            return None
         try:
             status, raw = self.post(f"{API}/submit-listens", {"Authorization": f"Token {self.token}",
                                                              "Content-Type": "application/json"},
                                     json.dumps(body).encode())
         except (OSError, ValueError) as exc:
             self.last_error = f"Couldn't reach ListenBrainz: {exc}"
-            return False
+            return None
         if status == 200:
             self.last_error = None
             self.sent += len(body.get("payload") or [])
-            return True
-        self.last_error = f"ListenBrainz said {status}: {_json(raw).get('error', '')}".rstrip(": ")
-        return status in (400,)  # a listen ListenBrainz refuses as malformed is dropped, not retried forever
+        else:
+            self.last_error = f"ListenBrainz said {status}: {_json(raw).get('error', '')}".rstrip(": ")
+        return status
 
     # --- Listens that couldn't be sent yet ---------------------------------------------------------
 
@@ -204,8 +200,7 @@ class Scrobbler:
             try:
                 lines = self.pending_file.read_text("utf-8").splitlines() if self.pending_file.exists() else []
                 lines = (lines + [json.dumps(x) for x in listens])[-MAX_PENDING:]
-                self.pending_file.parent.mkdir(parents=True, exist_ok=True)
-                self.pending_file.write_text("\n".join(lines) + "\n", "utf-8")
+                atomic_write(self.pending_file, "\n".join(lines) + "\n")
             except OSError:
                 pass
 
@@ -231,7 +226,15 @@ class Scrobbler:
                 continue
         for i in range(0, len(listens), BATCH):
             chunk = listens[i:i + BATCH]
-            if not self._send({"listen_type": "import", "payload": chunk}):
+            status = self._submit({"listen_type": "import", "payload": chunk})
+            if status == 400 and len(chunk) > 1:
+                # One malformed listen makes ListenBrainz refuse the whole batch: send them one at a
+                # time, so only that one is dropped instead of up to a hundred good ones with it.
+                for j, one in enumerate(chunk):
+                    if not self._send({"listen_type": "import", "payload": [one]}):
+                        self._keep([{"payload": chunk[j:] + listens[i + BATCH:]}])
+                        return
+            elif status not in (200, 400):
                 self._keep([{"payload": listens[i:]}])
                 return
 

@@ -449,6 +449,17 @@ def test_lrc_files_from_any_tool_read_right(tmp_path):
     assert read_lrc(song) == ""
 
 
+def test_reading_a_broken_or_missing_file_names_it_the_way_people_see_it(client, music):
+    (music / "Artist" / "Broken").mkdir(parents=True, exist_ok=True)
+    (music / "Artist" / "Broken" / "bad.flac").write_bytes(b"not audio")
+    for url, status in (("/api/track?path=Artist/Broken/bad.flac", 422), ("/api/art?path=Artist/Broken/bad.flac", 422),
+                        ("/api/track?path=Artist/Broken/gone.flac", 404), ("/api/files/info?path=Artist/gone.flac", 404)):
+        res = client.get(url)
+        assert res.status_code == status
+        assert str(music) not in res.json()["detail"]  # was "/music/Artist/..." (the server's own disk)
+        assert "Artist/" in res.json()["detail"]
+
+
 def test_errors_name_files_the_way_people_see_them(client, music):
     """A failed save says "Artist/Broken/bad.flac", not the server's own /music/... path."""
     import os

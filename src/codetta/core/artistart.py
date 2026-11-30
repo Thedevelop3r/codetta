@@ -17,12 +17,12 @@ from __future__ import annotations
 
 import hashlib
 import os
-import tempfile
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.catalogs import DeezerBusy, deezer_artist
 from codetta.core.index import sfold
 
@@ -136,11 +136,7 @@ class ArtistArt:
 
     def _store(self, path: Path, data: bytes) -> None:
         try:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=self.cache_dir, prefix=".art-")
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, path)
+            atomic_write(path, data, sync=False)  # a cache: quick to fetch again, so no disk sync
             files = sorted(self.cache_dir.iterdir(), key=lambda p: p.stat().st_mtime)
             for old in files[:-MAX_CACHE_FILES]:
                 old.unlink(missing_ok=True)

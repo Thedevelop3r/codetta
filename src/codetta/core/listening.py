@@ -10,6 +10,7 @@ remembered by the IDs the music-app API gives them, which come from their tags.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sqlite3
 import threading
@@ -73,6 +74,20 @@ class Listening:
         self.version = 0  # bumps on every change (callers cache snapshots by it)
         self._snapshot: tuple[int, dict] | None = None
         self.now_playing: dict[str, tuple[str, float]] = {}  # client -> (path, since)
+
+    @contextlib.contextmanager
+    def _transaction(self):
+        """All of a playlist change or none of it. The connection commits each statement on its own
+        (isolation_level=None), so a failure half-way (a full disk, say) used to leave a playlist
+        emptied of its songs, or songs left over from a deleted one."""
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                yield
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
 
     def _write(self, sql: str, args: Iterable = ()) -> None:
         with self._lock:
@@ -177,7 +192,7 @@ class Listening:
 
     def create_playlist(self, name: str, paths: list[str]) -> int:
         now = time.time()
-        with self._lock:
+        with self._transaction():
             cur = self.db.execute("INSERT INTO playlists (name, created, changed) VALUES (?, ?, ?)", (name.strip()[:200] or "Playlist", now, now))
             pid = cur.lastrowid
             self._set_entries(pid, paths)
@@ -185,7 +200,7 @@ class Listening:
             return pid
 
     def replace_playlist(self, pid: int, paths: list[str], name: str | None = None) -> bool:
-        with self._lock:
+        with self._transaction():
             if self.playlist(pid) is None:
                 return False
             if name is not None:
@@ -196,13 +211,15 @@ class Listening:
             return True
 
     def update_playlist(self, pid: int, *, name: str | None = None, comment: str | None = None, public: bool | None = None,
-                        add: list[str] = (), remove: list[int] = ()) -> bool:
-        with self._lock:
+                        add: list[str] = (), remove: list[int] = (), remove_paths: Iterable[str] = ()) -> bool:
+        """``remove``: positions; ``remove_paths``: every copy of these songs, found as the playlist
+        is now (inside the transaction), so a change made meanwhile never shifts what goes."""
+        with self._transaction():
             pl = self.playlist(pid)
             if pl is None:
                 return False
-            drop = set(remove)
-            paths = [p for i, p in enumerate(pl.paths) if i not in drop] + list(add)
+            drop, gone = set(remove), set(remove_paths)
+            paths = [p for i, p in enumerate(pl.paths) if i not in drop and p not in gone] + list(add)
             for col, value in (("name", name.strip()[:200] if name is not None else None),
                                ("comment", comment[:1000] if comment is not None else None),
                                ("public", int(public) if public is not None else None)):
@@ -216,7 +233,7 @@ class Listening:
     def delete_playlist(self, pid: int) -> bool:
         if self.playlist(pid) is None:
             return False
-        with self._lock:
+        with self._transaction():
             gone = self.db.execute("DELETE FROM playlists WHERE id = ?", (pid,)).rowcount
             self.db.execute("DELETE FROM playlist_entries WHERE playlist = ?", (pid,))
             self.version += 1

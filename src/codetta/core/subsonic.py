@@ -23,18 +23,18 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 import re
 import secrets
-import tempfile
 import threading
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from xml.sax.saxutils import escape, quoteattr
+from xml.sax.saxutils import escape as _escape
+from xml.sax.saxutils import quoteattr as _quoteattr
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.index import sfold
 
 log = logging.getLogger("codetta")
@@ -474,17 +474,9 @@ class SubsonicStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".subsonic-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                s = self.settings
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"enabled": s.enabled, "password": s.password, "transcode": s.transcode, "format": s.format}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            s = self.settings
+            atomic_write(self.file, json.dumps({"enabled": s.enabled, "password": s.password,
+                                                "transcode": s.transcode, "format": s.format}), private=True)
 
 
 def check_login(params: dict, username: str, password: str) -> None:
@@ -540,8 +532,19 @@ def to_json(body: dict) -> str:
     return json.dumps({"subsonic-response": body}, ensure_ascii=False, separators=(",", ":"))
 
 
+# Characters XML 1.0 doesn't allow at all, even escaped. Tags from old or badly made files can
+# hold them, and one would make the whole answer unreadable to an app.
+_NOT_XML = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff￾￿]")
+
+
 def to_xml(body: dict) -> str:
     """Subsonic's XML: plain values become attributes, objects child elements, lists repeated ones."""
+    def escape(text: str) -> str:
+        return _escape(_NOT_XML.sub("", text))
+
+    def quoteattr(text: str) -> str:
+        return _quoteattr(_NOT_XML.sub("", text))
+
     def element(name: str, obj: dict) -> str:
         attrs, kids, text = [], [], None
         for k, v in obj.items():

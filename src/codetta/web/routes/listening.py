@@ -443,9 +443,7 @@ def register(app, shared) -> None:
             missing = Counter(pl.paths) - Counter(shown)
             listening.replace_playlist(pid, body.order + list(missing.elements()), name=body.name)
             return summary()
-        gone = set(body.remove)
-        drop = [i for i, p in enumerate(pl.paths) if p in gone]
-        listening.update_playlist(pid, name=body.name, add=checked(body.add), remove=drop)
+        listening.update_playlist(pid, name=body.name, add=checked(body.add), remove_paths=body.remove)
         return summary()
 
     @app.delete("/api/playlists/{pid}")

@@ -24,7 +24,6 @@ every move (see ``undo_moves``).
 
 from __future__ import annotations
 
-import contextlib
 import errno
 import os
 import re
@@ -36,7 +35,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from codetta.core.library import is_special
+from codetta.core.atomicwrite import rename_no_replace as _rename_no_replace
+from codetta.core.library import LibraryPathError, is_special
 from codetta.core.engine import SUPPORTED_EXTENSIONS, file_lock
 
 PRESETS: tuple[tuple[str, str], ...] = (
@@ -231,14 +231,11 @@ def load_pattern(file: Path) -> str:
 
 def save_pattern(file: Path, pattern: str) -> None:
     import json
-    import tempfile
+
+    from codetta.core.atomicwrite import atomic_write
 
     pattern = check_pattern(pattern)
-    file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".organize-", dir=file.parent)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump({"pattern": pattern}, f, indent=2)
-    os.replace(tmp, file)
+    atomic_write(file, json.dumps({"pattern": pattern}, indent=2))
 
 
 
@@ -425,33 +422,19 @@ def _move_one(root: Root, src: str, dst: str) -> None:
     if os.path.lexists(b) and not _same_file(a, b):
         raise FileExistsError("A different file already has that name")
     b.parent.mkdir(parents=True, exist_ok=True)
-    if not a.is_dir() and not _same_file(a, b) and _link_then_unlink(a, b):
-        return
     try:
-        os.rename(a, b)  # same filesystem: instant, and the file itself is never rewritten
+        if _same_file(a, b):
+            os.rename(a, b)  # the same file under another case ("album" -> "Album")
+        else:
+            # Same filesystem: instant, and the file itself is never rewritten. Never a plain
+            # rename, which would replace a file that took the name since the check above.
+            _rename_no_replace(a, b)
+    except FileExistsError:
+        raise FileExistsError("A different file already has that name") from None
     except OSError as exc:
         if exc.errno != errno.EXDEV:  # another disk or mount (e.g. the inbox folder)
             raise
         _copy_then_remove(a, b)
-
-
-def _link_then_unlink(a: Path, b: Path) -> bool:
-    """Move a file without any chance of replacing one that appeared at ``b`` a moment ago
-    (a plain rename would silently overwrite it). True when done; False when hard links
-    aren't possible here (another disk, exFAT, some network shares), so the caller renames."""
-    try:
-        os.link(a, b, follow_symlinks=False)
-    except FileExistsError:
-        raise FileExistsError("A different file already has that name") from None
-    except OSError:
-        return False
-    try:
-        os.unlink(a)
-    except OSError:
-        with contextlib.suppress(OSError):
-            os.unlink(b)  # couldn't let go of the old name: put things back as they were
-        raise
-    return True
 
 
 def _copy_then_remove(a: Path, b: Path) -> None:
@@ -468,9 +451,10 @@ def _copy_then_remove(a: Path, b: Path) -> None:
             shutil.copy2(a, tmp, follow_symlinks=False)
             if tmp.stat().st_size != a.stat().st_size:
                 raise OSError("The copy came out the wrong size")
-        if os.path.lexists(b):
-            raise FileExistsError("A different file already has that name")
-        os.rename(tmp, b)
+        try:
+            _rename_no_replace(tmp, b)  # fails if a file took the name while copying
+        except FileExistsError:
+            raise FileExistsError("A different file already has that name") from None
     except BaseException:
         if tmp.is_dir() and not tmp.is_symlink():
             shutil.rmtree(tmp, ignore_errors=True)
@@ -510,7 +494,7 @@ def apply_moves(root: Root, moves: list[Move]) -> list[MoveResult]:
                 r.ok = True
                 r.moved.append((m.src, m.dst))
                 left.append(m.src.rsplit("/", 1)[0] if "/" in m.src else "")
-            except OSError as exc:
+            except (OSError, LibraryPathError) as exc:  # e.g. "@inbox/…" once no inbox folder is set up
                 r.error = exc.strerror if getattr(exc, "strerror", None) else str(exc)
             if r.ok:
                 for a, b in m.companions:
@@ -518,7 +502,7 @@ def apply_moves(root: Root, moves: list[Move]) -> list[MoveResult]:
                         _move_one(root, a, b)
                         r.moved.append((a, b))
                         left.append(a.rsplit("/", 1)[0] if "/" in a else "")
-                    except OSError:
+                    except (OSError, LibraryPathError):
                         pass  # an extra that can't move stays where it is
             results.append(r)
         remove_empty_dirs(root, left)
@@ -540,7 +524,7 @@ def undo_moves(root: Root, moves: list[list[str]]) -> tuple[list[tuple[str, str,
                 reverse.append([dst, src])
                 left.append(dst.rsplit("/", 1)[0] if "/" in dst else "")
                 report.append((src, dst, True, None))
-            except OSError as exc:
+            except (OSError, LibraryPathError) as exc:
                 report.append((src, dst, False, str(exc) if not getattr(exc, "strerror", None) else exc.strerror))
         remove_empty_dirs(root, left)
     reverse.reverse()

@@ -11,11 +11,11 @@ Kept in ``notifications.json`` in the config folder (the newest 200).
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 import time
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 KEEP = 200
 
@@ -36,11 +36,7 @@ class Notifications:
 
     def _save(self) -> None:
         try:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".notifications-", dir=self.file.parent)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self._items, f, ensure_ascii=False)
-            os.replace(tmp, self.file)
+            atomic_write(self.file, json.dumps(self._items, ensure_ascii=False))
         except OSError:
             pass  # a read-only config folder: notifications still work until restart
 

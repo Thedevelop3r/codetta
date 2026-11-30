@@ -213,6 +213,20 @@ def test_recently_deleted_lists_and_puts_back(setup):
     assert r["moved"] == 1 and r["files"] == 0 and (music / "Artist" / "Album" / "02 Other.mp3").exists()
 
 
+def test_putting_back_carries_on_past_an_area_that_isnt_set_up_any_more(setup):
+    c, music, config = setup  # this Codetta has no separate inbox folder (any more)
+    batch = config / "deleted" / "20260101-000000"
+    for rel in ("Artist/Kept/01.flac", "@inbox/Download/02.flac"):
+        (batch / rel).parent.mkdir(parents=True)
+        (batch / rel).write_bytes(b"audio")
+    r = c.post("/api/deleted/restore", json={"ids": ["20260101-000000"]})
+    assert r.status_code == 200  # was a 500, after some files had already been moved
+    assert r.json()["moved"] == 1 and r.json()["failed"] == 1
+    assert (music / "Artist" / "Kept" / "01.flac").exists()
+    entry = c.get("/api/activity").json()[0]
+    assert entry["files"] == ["Artist/Kept/01.flac"] and entry["can_undo"]  # logged, so it can be undone
+
+
 def test_putting_back_never_overwrites(setup):
     c, music, config = setup
     c.post("/api/files/delete", json={"paths": ["Artist/Album/02 Other.mp3"]})
@@ -220,6 +234,34 @@ def test_putting_back_never_overwrites(setup):
     bid = c.get("/api/deleted").json()["items"][0]["id"]
     r = c.post("/api/deleted/restore", json={"ids": [bid]}).json()
     assert r["failed"] == 1 and (music / "Artist" / "Album" / "02 Other.mp3").read_bytes() == b"newer"
+
+
+@pytest.fixture
+def with_inbox(tmp_path):
+    music, config, downloads = tmp_path / "music", tmp_path / "config", tmp_path / "downloads"
+    (music / "inbox" / "Album").mkdir(parents=True)  # a library folder that happens to be called "inbox"
+    shutil.copy2(FIXTURES_DIR / "sample.flac", music / "inbox" / "Album" / "01.flac")
+    downloads.mkdir()
+    with TestClient(create_app(Settings(music_dir=music, config_dir=config, inbox_dir=downloads, auth=False))) as c:
+        yield c, music, config, downloads
+
+
+def test_a_library_folder_called_inbox_is_put_back_in_the_library(with_inbox):
+    c, music, config, downloads = with_inbox
+    c.post("/api/files/delete", json={"paths": ["inbox/Album"]})
+    bid = c.get("/api/deleted").json()["items"][0]["id"]
+    r = c.post("/api/deleted/restore", json={"ids": [bid]}).json()
+    assert r["moved"] == 1 and (music / "inbox" / "Album" / "01.flac").exists()
+    assert not (downloads / "Album").exists()  # it went to the downloads folder instead
+
+
+def test_files_set_aside_from_the_inbox_folder_go_back_there(with_inbox):
+    c, music, config, downloads = with_inbox
+    folder = config / "deleted" / "20260101-000000" / "@inbox" / "New"  # as a cleared download is kept
+    folder.mkdir(parents=True)
+    (folder / "01.flac").write_bytes(b"audio")
+    c.post("/api/deleted/restore", json={"ids": ["20260101-000000"]})
+    assert (downloads / "New" / "01.flac").exists()
 
 
 def test_search_ideas_come_from_the_library(setup):

@@ -16,11 +16,11 @@ Preferences only reorder candidates; they never make an uncertain match look cer
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 FORMATS = {"any": "", "digital": "digital media", "cd": "cd", "vinyl": "vinyl"}
 # Whole words, so "CD" doesn't match a promo "CD-R"; "2×CD", "Enhanced CD" and '12" Vinyl' still do.
@@ -50,11 +50,16 @@ class EditionStore:
         except (OSError, ValueError):
             data = {}
         if isinstance(data, dict):
-            self.set(**{k: v for k, v in data.items() if k in asdict(self.prefs)}, save=False)
+            for k, v in data.items():  # one at a time: a value this version doesn't take is just skipped
+                if k in asdict(self.prefs):
+                    try:
+                        self.set(**{k: v}, save=False)
+                    except (ValueError, TypeError, AttributeError):
+                        pass  # never stop Codetta from starting over a preference
 
     def set(self, original_year: bool | None = None, format: str | None = None, country: str | None = None,
             avoid_deluxe: bool | None = None, store: str | None = None, save: bool = True) -> EditionPrefs:
-        p = self.prefs
+        p = replace(self.prefs)  # all checked before any of it is taken
         if original_year is not None:
             p.original_year = bool(original_year)
         if format is not None:
@@ -74,16 +79,10 @@ class EditionStore:
                 raise ValueError("Use a two-letter country code for the iTunes store (like DE or US), or leave it empty")
             p.store = store
         if save:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".editions-", dir=self.file.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(asdict(p), f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
-        return p
+            atomic_write(self.file, json.dumps(asdict(p)))
+        for k, v in asdict(p).items():
+            setattr(self.prefs, k, v)
+        return self.prefs
 
 
 def is_deluxe(summary: dict) -> bool:

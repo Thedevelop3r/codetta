@@ -37,6 +37,9 @@ APE_COVER_KEYS = ("Cover Art (Front)", "Cover Art (Back)", "Cover Art (Other)")
 
 MAX_ART_BYTES = 20 * 1024 * 1024  # 20 MB; real covers are usually < 2 MB
 FRONT_COVER = 3  # picture type for "Cover (front)" in FLAC/ID3
+# Pictures a new cover takes the place of: the front cover, and "other", which many taggers use
+# for it. A back cover, booklet pages or an artist photo stay.
+COVER_TYPES = (0, FRONT_COVER)
 
 
 class ArtworkError(ValueError):
@@ -155,20 +158,35 @@ def read_picture(audio, format_name: str) -> Artwork | None:
 
 
 def write_picture(audio, format_name: str, art: Artwork | None) -> None:
-    """Replace all embedded pictures with ``art`` (or remove them if None).
+    """Make ``art`` the cover, or remove every embedded picture if None.
 
+    Where pictures have a type (FLAC, MP3 and the like, Ogg), a new cover replaces only the
+    cover (COVER_TYPES): the back cover, booklet pages and the rest stay, since an undo only
+    puts the cover back. Elsewhere it replaces all of them.
     The caller is responsible for ``audio.save()``.
     """
     if format_name == "flac":
+        kept = [p for p in audio.pictures if p.type not in COVER_TYPES] if art else []
         audio.clear_pictures()
         if art:
             audio.add_picture(_flac_picture(art))
+            for p in kept:
+                audio.add_picture(p)
     elif format_name in ID3_FORMATS:
         if audio.tags is None:
             audio.add_tags()
-        audio.tags.delall("APIC")
         if art:
-            audio.tags.add(APIC(encoding=3, mime=art.mime, type=FRONT_COVER, desc="", data=art.data))
+            for key, frame in list(audio.tags.items()):
+                if key.startswith("APIC") and frame.type in COVER_TYPES:
+                    del audio.tags[key]
+            used = {frame.desc for frame in audio.tags.getall("APIC")}
+            desc, n = "", 1  # ID3 keeps one picture per description
+            while desc in used:
+                n += 1
+                desc = f"Cover {n}"
+            audio.tags.add(APIC(encoding=3, mime=art.mime, type=FRONT_COVER, desc=desc, data=art.data))
+        else:
+            audio.tags.delall("APIC")
     elif format_name == "m4a":
         if audio.tags is None:
             audio.add_tags()
@@ -192,12 +210,21 @@ def write_picture(audio, format_name: str, art: Artwork | None) -> None:
         if art:
             audio.tags["WM/Picture"] = [ASFByteArrayAttribute(_asf_pack(art))]
     else:  # ogg family
+        kept = [b for b in (audio.tags or {}).get("metadata_block_picture", []) if _picture_type(b) not in COVER_TYPES]             if art else []
         for key in ("metadata_block_picture", "coverart", "coverartmime"):
             if key in audio.tags:
                 del audio.tags[key]
         if art:
             block = base64.b64encode(_flac_picture(art).write()).decode("ascii")
-            audio.tags["metadata_block_picture"] = [block]
+            audio.tags["metadata_block_picture"] = [block] + kept
+
+
+def _picture_type(encoded: str) -> int:
+    """The type of an Ogg picture block; a damaged one counts as a cover (so it goes)."""
+    try:
+        return Picture(base64.b64decode(encoded)).type
+    except Exception:  # noqa: BLE001  # nosec B112 - damaged: replaced like the cover
+        return FRONT_COVER
 
 
 def _flac_picture(art: Artwork) -> Picture:

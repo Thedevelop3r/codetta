@@ -15,8 +15,6 @@ owner only. The token is never sent back to the page.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 import urllib.error
 import urllib.parse
@@ -25,6 +23,8 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import own_server_opener
 from codetta.core.lidarr import clean_url
 
 TIMEOUT = 8  # seconds: Autoplay would rather fall back to another source than keep music waiting
@@ -42,7 +42,7 @@ def http_request(method: str, url: str, headers: dict, body: bytes | None, timeo
         raise AudioMuseError("The address must start with http:// or https://")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
+        with own_server_opener.open(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
             return resp.status, resp.read(5_000_000)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(100_000) if exc.fp else b""
@@ -132,16 +132,7 @@ class AudioMuseStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".audiomuse-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"settings": asdict(self.settings)}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"settings": asdict(self.settings)}), private=True)
 
 
 class AudioMuse:

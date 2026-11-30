@@ -31,6 +31,7 @@ class FolderListing:
     skipped: int = 0
 
 
+_WINDOWS = os.name == "nt"
 INBOX = "@inbox"  # paths starting with this live in the inbox folder, outside the library
 REPLACED = "@replaced"  # albums an upgrade replaced (kept in the config folder so it can be undone)
 DELETED = "@deleted"  # "Recently deleted": files you deleted, kept in the config folder for 30 days
@@ -73,6 +74,10 @@ class Library:
             raise LibraryPathError("Invalid characters in path")
         rel = PurePosixPath(relative.strip("/")) if relative.strip("/") else PurePosixPath()
         if rel.is_absolute() or any(part in ("..", ".") for part in rel.parts):
+            raise LibraryPathError(f"Path must stay inside the music folder: {relative!r}")
+        if _WINDOWS and any(":" in part for part in rel.parts):
+            # "D:/x/song.flac" would leave the music folder for another drive, and "song.flac:x"
+            # names a hidden stream inside a file. Neither is ever a real name there.
             raise LibraryPathError(f"Path must stay inside the music folder: {relative!r}")
         if any(len(part.encode("utf-8", "surrogateescape")) > 255 for part in rel.parts):
             raise LibraryPathError("That name is too long: a file or folder name can be at most 255 bytes")

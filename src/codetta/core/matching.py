@@ -10,10 +10,10 @@ review, and everything Codetta does can be undone in Activity.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 # level -> (lowest score for an album, lowest score for one loose song)
 LEVELS = {"strict": (85, 90), "balanced": (75, 85), "relaxed": (65, 80)}
@@ -48,12 +48,4 @@ class MatchingStore:
             raise ValueError(level)
         with self.lock:
             self.level = level
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".matching-", dir=self.file.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"confidence": level}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"confidence": level}))

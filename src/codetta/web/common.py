@@ -297,6 +297,7 @@ class InboxActionIn(BaseModel):
     key: str = Field(max_length=2000)
     release: str | None = Field(default=None, max_length=500)  # file with this release instead of the found one
     recordings: dict[str, list[str]] = Field(default={}, max_length=MAX_PATHS_PER_REQUEST)
+    tagged: bool = False  # the review dialog just wrote the tags, as chosen there: don't write them again
 
 
 class SlskdSettingsIn(BaseModel):
@@ -360,6 +361,7 @@ class SlskdNextIn(BaseModel):
 class SlskdImportIn(BaseModel):
     release: str | None = Field(default=None, max_length=500)  # file with this release instead of the found one
     recordings: dict[str, list[str]] = Field(default={}, max_length=MAX_PATHS_PER_REQUEST)
+    tagged: bool = False  # the review dialog just wrote the tags, as chosen there: don't write them again
 
 
 REPLACE_FIELDS = ("title", "artist", "album", "albumartist", "genre", "composer", "comment", "label", "grouping")

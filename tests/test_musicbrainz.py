@@ -728,3 +728,22 @@ def test_choose_which_image_becomes_the_cover(make_client):
     track = c.get("/api/track", params={"path": f"{FOLDER}/01.flac"}).json()
     assert (track["art"]["width"], track["art"]["height"]) == (1140, 1000)
     assert c.post("/api/musicbrainz/apply", json={"folder": FOLDER, "release": REL, "cover_image": "1; rm"}).status_code == 422
+
+
+def test_edition_preferences_change_all_together_or_not_at_all(tmp_path):
+    from codetta.core.editions import EditionStore
+    store = EditionStore(tmp_path / "editions.json")
+    store.set(country="GB", format="cd")
+    with pytest.raises(ValueError):
+        store.set(original_year=False, format="vinyl", country="Britain")
+    assert (store.prefs.original_year, store.prefs.format, store.prefs.country) == (True, "cd", "GB")
+    assert EditionStore(tmp_path / "editions.json").prefs.format == "cd"
+
+
+def test_a_preference_this_version_doesnt_take_never_stops_codetta_starting(tmp_path):
+    import json
+
+    from codetta.core.editions import EditionStore
+    (tmp_path / "editions.json").write_text(json.dumps({"format": "8-track", "country": 44, "avoid_deluxe": False}))
+    prefs = EditionStore(tmp_path / "editions.json").prefs  # raised, so the app couldn't be created
+    assert prefs.avoid_deluxe is False and prefs.format == EditionStore(tmp_path / "x.json").prefs.format

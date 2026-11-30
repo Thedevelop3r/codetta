@@ -14,7 +14,7 @@ from codetta.core.library import is_special
 from codetta.core.inbox import FILED, MATCHING, WAITING
 from codetta.core.inbox import signature as inbox_signature
 from codetta.core.library import DELETED, LibraryPathError
-from codetta.core.musicbrainz import parse_release_id
+from codetta.core.catalogs import release_id_from
 from codetta.core.organize import Move
 from codetta.core.slskd import (
     ARRIVED as SK_ARRIVED,
@@ -27,6 +27,9 @@ from codetta.core.slskd import (
 )
 from codetta.core.slskd import (
     FAILED as SK_FAILED,
+)
+from codetta.core.slskd import (
+    FETCHED as SK_FETCHED,
 )
 from codetta.core.slskd import (
     IMPORTED as SK_IMPORTED,
@@ -127,7 +130,8 @@ def register(app, shared) -> None:
     def sk_run() -> None:
         while soulseek_store.active():
             try:
-                soulseek.tick(sk_locate)
+                if connections.enabled("slskd"):  # turned off in Settings → Connections: not a word to slskd
+                    soulseek.tick(sk_locate)
                 for job in list(soulseek_store.jobs.values()):
                     if job.leftovers:
                         sk_clear_leftovers(job)
@@ -171,7 +175,7 @@ def register(app, shared) -> None:
         if not rels:
             return
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        moves = [Move(r, f"{DELETED}/{stamp}/{r.lstrip('@')}", "move") for r in rels]
+        moves = [Move(r, f"{DELETED}/{stamp}/{r}", "move") for r in rels]
         run_moves(moves, "delete", message, [{"key": "location", "old": rels[0].rsplit("/", 1)[0], "new": "(recently deleted)"}])
 
     def sk_clear_leftovers(job) -> None:
@@ -316,12 +320,13 @@ def register(app, shared) -> None:
         if body.block:
             soulseek.blocklist(cur["username"], cur["folder"])
         try:
-            if job.status == SK_DOWNLOADING:
+            if job.status in (SK_DOWNLOADING, SK_FETCHED):  # fetched: in the inbox, but not found there yet
                 soulseek.cancel_transfers(job)
             sk_drop_download(job)
             soulseek.next_candidate(job, f"Blocklisted {cur['name']} from {cur['username']}." if body.block else "")
         except SlskdError as exc:
             raise HTTPException(502, str(exc)) from exc
+        sk_clear_leftovers(job)
         sk_start()
         return soulseek_out()
 
@@ -333,7 +338,7 @@ def register(app, shared) -> None:
         if body.index >= len(job.candidates):
             raise HTTPException(404, "That result is gone")
         try:
-            if job.status == SK_DOWNLOADING:
+            if job.status in (SK_DOWNLOADING, SK_FETCHED):  # fetched: in the inbox, but not found there yet
                 soulseek.cancel_transfers(job)
             if body.files is not None:
                 soulseek.choose_files(job, body.index, body.files)
@@ -370,10 +375,11 @@ def register(app, shared) -> None:
             raise HTTPException(409, "This download isn't in the inbox (yet).")
         release = None
         if body and body.release:
-            release = parse_release_id(body.release)
+            release = release_id_from(body.release)
             if not release:
                 raise HTTPException(422, "That isn't a MusicBrainz release.")
-        result = inbox_file(job.inbox_key, release, (body.recordings if body else None) or None)
+        result = inbox_file(job.inbox_key, release, (body.recordings if body else None) or None,
+                            tagged=bool(body and body.tagged))
         return {**result, **soulseek_out()}
 
     @app.post("/api/slskd/jobs/{job_id}/cancel")

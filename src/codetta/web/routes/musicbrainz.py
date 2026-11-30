@@ -319,10 +319,10 @@ def register(app, shared) -> None:
             raise HTTPException(422, "These files have no album or artist to search for. Type one in.")
         try:
             found = catalogs.search(album, artist, limit=10, only=source)
+        except LookupError as exc:  # Discogs without a token (or one it turned down): before ProviderError, which it is too
+            raise HTTPException(409, str(exc)) from exc
         except ProviderError as exc:
             raise HTTPException(502, str(exc)) from exc
-        except LookupError as exc:  # Discogs without a token (or one it turned down)
-            raise HTTPException(409, str(exc)) from exc
         candidates = []
         for r in found:
             c = summarize(r)

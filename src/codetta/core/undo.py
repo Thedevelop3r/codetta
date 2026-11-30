@@ -28,12 +28,12 @@ from __future__ import annotations
 
 import hashlib
 import os
-import tempfile
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.engine import MetadataEngine, MetadataError
 
 
@@ -53,11 +53,9 @@ class ArtStore:
         digest = sha256(data)
         path = self.directory / digest
         if not path.exists():
-            self.directory.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".codetta-", dir=self.directory)
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, path)
+            # Synced: the file is only written when missing, so one left empty by a power cut
+            # would never be fixed, and undo would put back a blank cover.
+            atomic_write(path, data)
         return digest
 
     def load(self, digest: str | None) -> bytes | None:
@@ -220,20 +218,15 @@ def _undo_files(resolve: Callable[[str], Path], art: ArtStore, record: dict) -> 
             if before is None:
                 target.unlink()
             else:
-                data = art.load(before)
-                if data is None:
+                try:
+                    data = art.load(before)
+                except MetadataError:
                     outcome.results.append(UndoResult(rel, ok=False, error="The saved copy of this file is gone"))
                     continue
-                fd, tmp = tempfile.mkstemp(prefix=".codetta-", dir=target.parent)
-                try:
-                    with os.fdopen(fd, "wb") as f:
-                        f.write(data)
-                        f.flush()
-                        os.fsync(f.fileno())
-                    os.replace(tmp, target)
-                except BaseException:
-                    Path(tmp).unlink(missing_ok=True)
-                    raise
+                atomic_write(target, data)
+                # Readable by everyone, like the file Codetta first wrote (a cover.jpg that only
+                # Codetta can read is no use to Jellyfin, Plex or a file manager).
+                os.chmod(target, 0o644)
             reverse[rel] = {"before": change.get("after"), "after": before}
             outcome.results.append(UndoResult(rel, ok=True))
         except OSError as exc:

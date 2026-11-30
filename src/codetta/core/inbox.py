@@ -16,15 +16,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import tempfile
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.library import Library
 
 # Statuses an album in the inbox can have.
@@ -153,15 +152,7 @@ class InboxStore:
     def save(self) -> None:
         with self.lock:
             data = {"settings": asdict(self.settings), "groups": {k: asdict(g) for k, g in self.groups.items()}}
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".inbox-", dir=self.file.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(data, f, ensure_ascii=False)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps(data, ensure_ascii=False))
 
     def sync(self, library: Library) -> list[Group]:
         """Re-read the inbox folder: new albums appear, changed ones are looked
@@ -184,7 +175,10 @@ class InboxStore:
                            or (unchanged and g.status == DOWNLOADING and now - g.updated >= self.settle_seconds))
                 if not settled and (g is None or g.status == DOWNLOADING or not unchanged):
                     settled = self._arrived(paths)  # only asked about albums that look unfinished
-                if g is None or (g.signature != sig and g.status not in (SKIPPED, FILED)):
+                # A filed album that was moved out (dest) and is back under the same folder name is a
+                # new download (fetched again, or another edition): it needs matching like any other.
+                refetched = g is not None and g.status == FILED and bool(g.dest)
+                if g is None or refetched or (g.signature != sig and g.status not in (SKIPPED, FILED)):
                     self.groups[key] = Group(key=key, paths=paths, signature=sig, updated=now,
                                              status=WAITING if settled else DOWNLOADING,
                                              note="" if settled else "Still arriving: waiting for the download to finish")

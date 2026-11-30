@@ -189,6 +189,27 @@ def test_rate_limiter_memory_is_bounded():
     assert len(limiter._failures) <= 100
 
 
+def test_a_guesser_cant_dodge_the_limit_with_fresh_ipv6_addresses():
+    limiter = LoginRateLimiter()
+    for i in range(20):  # one home or server has 2^64 addresses to pick from
+        limiter.failed(f"2001:db8:1:2::{i:x}")
+    assert limiter.retry_after("2001:db8:1:2:ffff::1") > 0  # every address of that /64 waits
+    assert limiter.retry_after("2001:db8:1:3::1") == 0  # the next network along doesn't
+    assert limiter.retry_after("10.0.0.1") == 0 and limiter.retry_after("::ffff:10.0.0.1") == 0
+    for i in range(5):
+        limiter.failed("::ffff:10.0.0.1")  # IPv4 written the IPv6 way is still that one IPv4 address
+    assert limiter.retry_after("10.0.0.1") > 0 and limiter.retry_after("10.0.0.2") == 0
+
+
+def test_a_guesser_with_fresh_ipv6_addresses_is_locked_out_of_sign_in(music, tmp_path):
+    app = create_app(Settings(music_dir=music, config_dir=tmp_path / "config", username="alex", password="correct horse 1"))
+    codes = []
+    for i in range(8):
+        with TestClient(app, client=(f"2001:db8::{i + 1:x}", 50000)) as c:
+            codes.append(c.post("/api/auth/login", json={"username": "alex", "password": "wrong"}).status_code)
+    assert codes[:5] == [401] * 5 and 429 in codes[5:]
+
+
 # --- 8. Optional allowed hosts (DNS rebinding) ------------------------------------------------------------
 
 
@@ -294,6 +315,23 @@ def test_allowed_hosts_behind_a_reverse_proxy(music, tmp_path):
     with make_client(music, tmp_path, allowed_hosts=("music.example.com",)) as c:
         res = c.get("/api/health", headers={"Host": "codetta:8111", "X-Forwarded-Host": "music.example.com"})
         assert res.status_code == 200
+
+
+@pytest.mark.parametrize("proxy_host", ["127.0.0.1:8111", "[::1]:8111", "localhost:8111", "codetta"])
+def test_allowed_hosts_behind_proxies_that_replace_host(music, tmp_path, proxy_host):
+    with make_client(music, tmp_path, allowed_hosts=("music.example.com",)) as c:
+        res = c.get("/api/health", headers={"Host": proxy_host, "X-Forwarded-Host": "music.example.com"})
+        assert res.status_code == 200
+
+
+def test_a_rebinding_page_cant_name_an_allowed_host_itself(music, tmp_path):
+    # The attacker's domain now points at Codetta, so its page talks to Codetta as its own site and
+    # may add any header it likes. Host is still the attacker's domain: the browser sets that one.
+    with make_client(music, tmp_path, allowed_hosts=("music-server",)) as c:
+        res = c.post("/api/auth/setup", json={"username": "x", "password": "yyyyyyyy"},
+                     headers={"Host": "rebind.attacker.example", "X-Forwarded-Host": "music-server",
+                              "Sec-Fetch-Site": "same-origin"})
+        assert res.status_code == 421  # it claimed the fresh install
 
 
 def test_multi_hop_forwarded_host(client):
@@ -729,3 +767,83 @@ def test_web_players_on_other_sites_can_use_the_music_app_api_but_nothing_else(t
         assert c.put("/api/subsonic", json={"enabled": False}, headers=cross).status_code == 403
         big = c.post("/rest/ping", content=b"x" * (20 * 1024 * 1024), headers={**cross, "Content-Type": "application/x-www-form-urlencoded"})
         assert big.status_code == 413
+
+
+# --- Keys and tokens never follow a redirect to another server ----------------------------------
+
+
+@pytest.fixture
+def two_servers():
+    """A "real" server that redirects every request to an "other" server, which records what it got."""
+    import http.server
+    import threading
+    seen = []
+
+    class Other(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append({k.lower(): v for k, v in self.headers.items()})
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        do_POST = do_GET
+
+        def log_message(self, *args):
+            pass
+
+    other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Other)
+
+    class Real(Other):
+        def do_GET(self):
+            if self.path.startswith("/moved"):  # a move within the same server is fine
+                return super().do_GET()
+            where = f"http://localhost:{other.server_port}" if self.path.startswith("/away") else ""
+            self.send_response(302)
+            self.send_header("Location", f"{where}/moved{self.path}")
+            self.end_headers()
+
+        do_POST = do_GET
+
+    real = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Real)
+    for s in (real, other):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{real.server_port}", seen
+    for s in (real, other):
+        s.shutdown()
+        s.server_close()
+
+
+@pytest.mark.parametrize("module, error, header", [("slskd", "SlskdError", "X-API-Key"), ("lidarr", "LidarrError", "X-Api-Key"),
+                                                   ("mediaserver", "ServerError", "X-Emby-Token"),
+                                                   ("audiomuse", "AudioMuseError", "Authorization")])
+def test_an_own_server_key_is_never_sent_to_another_server(two_servers, module, error, header):
+    import importlib
+    real, seen = two_servers
+    mod = importlib.import_module(f"codetta.core.{module}")
+    with pytest.raises(getattr(mod, error), match="another address"):
+        mod.http_request("GET", f"{real}/away/api", {header: "secret-key"}, None)
+    assert not seen  # it followed the redirect and handed the key over
+    status, _ = mod.http_request("GET", f"{real}/api", {header: "secret-key"}, None)
+    assert status == 200 and seen[0].get(header.lower()) == "secret-key"  # the same server still works
+
+
+def test_a_provider_token_is_dropped_when_redirected_to_another_host(two_servers):
+    from codetta.core.providers import http_get
+    real, seen = two_servers
+    http_get(f"{real}/away/search", "test", allow_http=True, headers={"Authorization": "Discogs token=secret"})
+    assert seen and "authorization" not in seen[0]  # images and the like still load, without the token
+    seen.clear()
+    http_get(f"{real}/search", "test", allow_http=True, headers={"Authorization": "Discogs token=secret"})
+    assert seen[0]["authorization"] == "Discogs token=secret"
+
+
+def test_on_windows_a_path_never_reaches_another_drive_or_a_hidden_stream(tmp_path, monkeypatch):
+    import codetta.core.library as library_mod
+    from codetta.core.library import Library, LibraryPathError
+    monkeypatch.setattr(library_mod, "_WINDOWS", True)
+    lib = Library(tmp_path)
+    # There, "D:/secret/a.flac" joined onto C:\Music is D:secret\a.flac: another drive.
+    for path in ("D:/secret/a.flac", "A/D:/b.flac", "A/song.flac:hidden"):
+        with pytest.raises(LibraryPathError):
+            lib.resolve(path)
+    assert lib.resolve("A/song.flac") == tmp_path / "A" / "song.flac"

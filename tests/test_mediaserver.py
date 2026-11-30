@@ -23,8 +23,9 @@ TRACK = "Radiohead/In Rainbows (2007)/01 - 15 Step.flac"
 class FakeSubsonic:
     """Navidrome's Subsonic API: token sign-in (md5(password + salt))."""
 
-    def __init__(self, admin=True, token_auth=True, kind="navidrome"):
+    def __init__(self, admin=True, token_auth=True, kind="navidrome", folders="usual"):
         self.admin, self.token_auth, self.kind = admin, token_auth, kind
+        self.folders = {"musicFolder": [{"id": 1, "name": "Music"}]} if folders == "usual" else folders
         self.calls, self.scans, self.down = [], 0, False
 
     def __call__(self, method, url, headers, body):
@@ -55,7 +56,7 @@ class FakeSubsonic:
         if what == "ping":
             return out()
         if what == "getMusicFolders":
-            return out({"musicFolders": {"musicFolder": [{"id": 1, "name": "Music"}]}})
+            return out({"musicFolders": self.folders})
         if what == "getUser":
             return out({"user": {"username": "admin", "adminRole": self.admin}})
         if what == "startScan":
@@ -183,6 +184,16 @@ def test_navidrome_is_found_and_scans_after_an_edit(music, tmp_path):
     assert wait_for(lambda: fake.scans == 1)
     assert c.get("/api/mediaserver").json()["last_scan"]["error"] == ""
     c.__exit__(None, None, None)
+
+
+def test_a_server_with_no_folders_or_just_one_still_connects(music, tmp_path):
+    for folders, names in ((None, []), ("nothing", []),
+                           ({"musicFolder": {"id": 7, "name": "Vinyl rips"}}, ["Vinyl rips"])):
+        fake = FakeSubsonic(folders=folders)
+        c = make(music, tmp_path, fake)
+        check = c.get("/api/mediaserver").json()["check"]  # a server error on an odd folder list
+        assert check["ok"] and [lib["name"] for lib in check["libraries"]] == names
+        c.__exit__(None, None, None)
 
 
 def test_a_batch_of_changes_means_one_scan(music, tmp_path, monkeypatch):

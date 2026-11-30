@@ -268,7 +268,7 @@ def register(app, shared) -> None:
         audio = [r for r in rels if importer.is_audio(r)]
         activity.add("import", f"Imported {len(rels)} file{'s' if len(rels) != 1 else ''}", files=rels,
                      changes=[{"key": "location", "old": "", "new": root}],
-                     undo={"type": "moves", "moves": [[f"{DELETED}/{stamp}/{r.lstrip('@')}", r] for r in rels]})
+                     undo={"type": "moves", "moves": [[f"{DELETED}/{stamp}/{r}", r] for r in rels]})
         if root.startswith(inbox.settings.folder + "/") and inbox.settings.folder:
             inbox.sync(library)
             inbox_start()
@@ -292,12 +292,6 @@ def register(app, shared) -> None:
         return {"items": items, "files": sum(i["files"] for i in items), "size": sum(i["size"] for i in items),
                 "keep_days": trash.KEEP_DAYS}
 
-    def deleted_original(rel_in_batch: str) -> str:
-        """Where a set-aside file came from ("inbox/..." was the inbox folder)."""
-        if rel_in_batch.startswith("inbox/") and library.inbox is not None:
-            return "@" + rel_in_batch
-        return rel_in_batch
-
     @app.post("/api/deleted/restore")
     def restore_deleted(body: TrashIn) -> dict:
         """Put items back where they were (never over a file that has taken their place)."""
@@ -311,7 +305,7 @@ def register(app, shared) -> None:
             for dirpath, _, names in os.walk(d):
                 for n in names:
                     inside = (Path(dirpath) / n).relative_to(d).as_posix()
-                    moves.append(Move(f"{DELETED}/{bid}/{inside}", deleted_original(inside), "move"))
+                    moves.append(Move(f"{DELETED}/{bid}/{inside}", inside, "move"))
         if not moves:
             return {"moved": 0, "failed": 0, "errors": [], **recently_deleted()}
         out = run_moves(moves, "organize", f"Put back {len(moves)} file{'s' if len(moves) != 1 else ''} from Recently deleted",

@@ -32,7 +32,6 @@ import os
 import re
 import shutil
 import subprocess  # nosec B404: runs only the fpcalc binary, never a shell
-import tempfile
 import threading
 import time
 from collections import OrderedDict
@@ -42,6 +41,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.musicbrainz import MBID_RE
 from codetta.core.providers import ProviderError
 
@@ -321,16 +321,7 @@ class AcoustIDAccount:
         return self.data["key"] if self.data.get("state") == "approved" else ""
 
     def _save(self, data: dict) -> None:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".acoustid-", dir=self.file.parent)
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(data, f)
-            os.replace(tmp, self.file)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        atomic_write(self.file, json.dumps(data), private=True)
         self.data = data
 
     def forget(self, outcome: str = "") -> None:

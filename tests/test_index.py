@@ -147,6 +147,21 @@ def test_mark_dirty_refreshes_before_the_next_search(library, tmp_path):
     assert titles(idx.search(parse_query("genre: pop"))[0]) == ["Pray You Catch Me"]
 
 
+def test_files_that_arent_music_never_join_the_index_when_marked(library, tmp_path):
+    root, _, engine = library
+    idx = make_index(root, tmp_path, engine)
+    idx.scan()
+    folder = root / "Beyoncé" / "Lemonade"
+    (folder / "cover.jpg").write_bytes(b"jpeg")
+    (folder / "cover.lrc").write_text("[00:01.00]words")
+    # A folder rename or an undo marks everything it moved, the cover and lyrics included.
+    idx.mark_dirty(["Beyoncé/Lemonade/cover.jpg", "Beyoncé/Lemonade/cover.lrc",
+                    "Beyoncé/Lemonade/01 - Pray You Catch Me.flac"])
+    tracks, _ = idx.search(parse_query("cover"))
+    assert tracks == []  # they were listed as songs that can't be read
+    assert titles(idx.search(parse_query("pray"))[0]) == ["Pray You Catch Me"]
+
+
 def test_index_survives_restart_and_only_rereads_changed_files(library, tmp_path):
     root, _, engine = library
     make_index(root, tmp_path, engine).scan()
@@ -171,6 +186,28 @@ def test_unreadable_files_are_indexed_with_an_error(library, tmp_path):
     idx.scan()
     tracks, _ = idx.search(parse_query("bad"))
     assert len(tracks) == 1 and tracks[0]["error"]
+
+
+def test_a_folder_that_cant_be_read_for_a_moment_keeps_its_songs(library, tmp_path, monkeypatch):
+    import os
+    root, _, engine = library
+    idx = make_index(root, tmp_path, engine)
+    idx.scan()
+    assert idx.search(parse_query("artist: drake"))[1] == 2
+    real = os.scandir
+
+    def flaky(path="."):  # the share holding Drake's albums drops out during the next scan
+        if os.path.basename(os.fspath(path)) == "Drake":
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", flaky)
+    idx.scan()
+    assert idx.search(parse_query("artist: drake"))[1] == 2  # they were all taken out of the index
+    monkeypatch.setattr(os, "scandir", real)
+    (root / "Drake").rename(tmp_path / "moved away")  # really gone: then they go
+    idx.scan()
+    assert idx.search(parse_query("artist: drake"))[1] == 0
 
 
 def test_folder_link_loops_dont_hang_the_scan(library, tmp_path):

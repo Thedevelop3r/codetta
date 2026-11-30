@@ -15,11 +15,11 @@ album is its own undoable change in Activity. This module keeps the choice and t
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 import time
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 MODES = ("off", "tags", "full")
 # Album outcomes.
@@ -56,16 +56,8 @@ class LibraryCareStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".library-care-", dir=self.file.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"mode": self.mode, "paused": self.paused, "albums": self.albums,
-                               "started": self.started, "finished": self.finished}, f, ensure_ascii=False)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"mode": self.mode, "paused": self.paused, "albums": self.albums,
+                                                "started": self.started, "finished": self.finished}, ensure_ascii=False))
 
     def set(self, mode: str | None = None, paused: bool | None = None) -> None:
         with self.lock:

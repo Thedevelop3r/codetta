@@ -15,9 +15,10 @@ from __future__ import annotations
 import hashlib
 import io
 import os
-import tempfile
 import threading
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 MAX_SIZE = 1500  # px: bigger requests get the original
 MAX_PIXELS = 40_000_000  # refuse to decode bigger images (a 6000x6000 cover is already absurd)
@@ -73,11 +74,7 @@ class CoverCache:
 
     def _store(self, path: Path, data: bytes) -> None:
         try:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=self.folder, prefix=".cover-")
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, path)
+            atomic_write(path, data, sync=False)  # a cache, written while browsing: no disk sync, so it stays fast
         except OSError:
             return  # not cached this time; nothing breaks
         with self._lock:

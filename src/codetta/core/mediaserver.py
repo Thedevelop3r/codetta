@@ -29,10 +29,8 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
-import os
 import re
 import secrets
-import tempfile
 import threading
 import time
 import urllib.error
@@ -41,6 +39,8 @@ import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from codetta.core.atomicwrite import atomic_write
+from codetta.core.providers import own_server_opener
 from codetta.core.library import is_special
 
 KINDS = {  # kind -> (name people know it by, what it signs in with)
@@ -69,7 +69,7 @@ def http_request(method: str, url: str, headers: dict, body: bytes | None, timeo
         raise ServerError("The address must start with http:// or https://")
     req = urllib.request.Request(url, data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
+        with own_server_opener.open(req, timeout=timeout) as resp:  # noqa: S310 (the admin's own server)
             return resp.status, resp.read(5_000_000)
     except urllib.error.HTTPError as exc:
         return exc.code, exc.read(100_000) if exc.fp else b""
@@ -141,7 +141,7 @@ class SubsonicClient:
         if not isinstance(r, dict):
             raise ServerError("That doesn't look like a Subsonic server. For Navidrome, use the address you open it at.")
         if r.get("status") != "ok":
-            err = r.get("error") or {}
+            err = r.get("error") if isinstance(r.get("error"), dict) else {}
             code = err.get("code")
             if code == 41 and not self.plain:  # token sign-in not supported: try once with the password
                 self.plain = True
@@ -161,13 +161,16 @@ class SubsonicClient:
                 "lms": "LMS", "funkwhale": "Funkwhale"}.get(name.lower(), name)
         info = Info(name=name, version=str(r.get("serverVersion") or r.get("version") or ""))
         try:
-            folders = self.call("getMusicFolders").get("musicFolders", {}).get("musicFolder") or []
+            folders = self.call("getMusicFolders").get("musicFolders")
+            folders = (folders if isinstance(folders, dict) else {}).get("musicFolder") or []
+            if isinstance(folders, dict):  # one folder: some servers send it alone, not in a list
+                folders = [folders]
             info.libraries = [Library(str(f.get("id")), str(f.get("name") or "Music")) for f in folders if isinstance(f, dict)]
         except ServerError:
             pass
         try:
-            user = self.call("getUser", username=self.username).get("user") or {}
-            if user.get("adminRole") is False and name == "Navidrome":
+            user = self.call("getUser", username=self.username).get("user")
+            if isinstance(user, dict) and user.get("adminRole") is False and name == "Navidrome":
                 info.can_scan = False
                 info.note = ("This user isn't an admin, and Navidrome only lets admins start scans. Use an admin "
                              "user, or leave it to Navidrome's own watcher and schedule.")
@@ -372,16 +375,7 @@ class ServerStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".mediaserver-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"settings": asdict(self.settings)}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"settings": asdict(self.settings)}), private=True)
 
 
 @dataclass

@@ -117,6 +117,31 @@ def test_match_and_file(make_client, music):
     assert settle(c)["groups"][0]["status"] == "filed"  # remembered after it left the inbox
 
 
+def test_filing_after_a_review_keeps_the_choices_made_there(make_client, music):
+    c = make_client()
+    c.put("/api/inbox/settings", json={"folder": "Downloads", "organize": False})
+    g = settle(c)["groups"][0]
+    paths = [f"{ALBUM_DIR}/{n}" for n in ("01.flac", "02.mp3", "03.m4a")]
+    c.patch("/api/tracks", json={"paths": paths[:1], "changes": {"title": "My own title"}})
+    # In review: only the MusicBrainz IDs, the titles left as they are.
+    applied = c.post("/api/musicbrainz/apply", json={"paths": paths, "release": REL, "fields": ["musicbrainz_albumid"],
+                                                      "cover": "none"}).json()
+    assert applied["failed"] == 0
+    res = c.post("/api/inbox/accept", json={"key": g["key"], "release": REL, "tagged": True}).json()
+    assert res["status"] == "filed"
+    tags = c.get("/api/track", params={"path": paths[0]}).json()["tags"]
+    assert tags["musicbrainz_albumid"] == [REL] and tags["title"] == ["My own title"]  # was rewritten with every default
+    assert [e["kind"] for e in c.get("/api/activity").json()].count("musicbrainz") == 1  # one change, one undo
+
+
+def test_filing_after_a_review_takes_a_deezer_or_itunes_release(make_client, music):
+    c = make_client()
+    c.put("/api/inbox/settings", json={"folder": "Downloads", "organize": False})
+    g = settle(c)["groups"][0]
+    res = c.post("/api/inbox/accept", json={"key": g["key"], "release": "deezer:302127", "tagged": True})
+    assert res.status_code == 200 and res.json()["status"] == "filed"  # was a 422, after the tags were written
+
+
 def test_auto_files_confident_matches(make_client, music):
     c = make_client()
     c.put("/api/inbox/settings", json={"folder": "Downloads", "auto": True})
@@ -365,6 +390,22 @@ def test_remove_from_the_inbox_sends_files_to_recently_deleted(make_client, musi
     assert entry["kind"] == "delete" and entry["can_undo"]
 
 
+def test_removing_an_inbox_item_leaves_the_album_in_its_folder_alone(make_client, music):
+    nested = music / ALBUM_DIR / "Bonus Album"  # another album inside this one's folder: its own inbox item
+    nested.mkdir()
+    shutil.copy2(FIXTURES_DIR / "sample.flac", nested / "01.flac")
+    (music / ALBUM_DIR / "CD2").mkdir()  # a disc folder is part of its album, and goes with it
+    shutil.copy2(FIXTURES_DIR / "sample.flac", music / ALBUM_DIR / "CD2" / "01.flac")
+    c = make_client(online=False)
+    c.put("/api/inbox/settings", json={"folder": "Downloads"})
+    keys = {g["key"] for g in settle(c)["groups"]}
+    assert keys == {ALBUM_DIR, f"{ALBUM_DIR}/Bonus Album"}
+    res = c.post("/api/inbox/remove", json={"key": ALBUM_DIR}).json()
+    assert (nested / "01.flac").exists()  # it went to Recently deleted too
+    assert not (music / ALBUM_DIR / "01.flac").exists() and not (music / ALBUM_DIR / "CD2").exists()
+    assert [g["key"] for g in res["groups"]] == [f"{ALBUM_DIR}/Bonus Album"]
+
+
 def test_an_album_you_already_have_is_labelled(make_client, music):
     shutil.copytree(music / ALBUM_DIR, music / "Library" / "Have it")
     c = make_client(online=False)
@@ -442,6 +483,28 @@ def test_slskd_being_unreachable_never_breaks_the_inbox(tmp_path):
     store.arrived = broken
     (g,) = store.sync(lib)
     assert g.status == "downloading"  # just falls back to the file times
+
+
+def test_an_album_downloaded_again_after_it_was_filed_is_matched_again(tmp_path):
+    lib, store, album = _downloading_inbox(tmp_path, settle_seconds=0)
+    (g,) = store.sync(lib)
+    store.update(g.key, status="filed", dest="Artist/Album")  # filed: its files moved into the library
+    for f in album.iterdir():
+        f.unlink()
+    (g,) = store.sync(lib)  # still listed, to say where it went
+    assert g.status == "filed"
+    shutil.copy2(FIXTURES_DIR / "sample.flac", album / "01.flac")  # the same folder name arrives again
+    (g,) = store.sync(lib)
+    assert g.status == "waiting" and g.dest == ""  # was stuck as "filed", never looked at again
+
+
+def test_an_album_tagged_in_place_stays_filed(tmp_path):
+    lib, store, album = _downloading_inbox(tmp_path, settle_seconds=0)
+    (g,) = store.sync(lib)
+    store.update(g.key, status="filed", dest="")  # filed without Organize: the files stay put
+    (album / "01.flac").write_bytes((album / "01.flac").read_bytes() + b"tags")  # tagging changed their size
+    (g,) = store.sync(lib)
+    assert g.status == "filed"
 
 
 def test_transfer_progress_says_when_every_file_is_over():

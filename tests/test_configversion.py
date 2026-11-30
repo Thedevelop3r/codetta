@@ -41,6 +41,19 @@ def test_an_install_from_before_the_stamp_is_backed_up_and_upgraded(tmp_path):
     assert not (r.backup / "library-index.sqlite3").exists()
 
 
+def test_a_backup_leaves_out_the_picture_caches(tmp_path):
+    d = tmp_path / "config"
+    (d / "loadouts").mkdir(parents=True)
+    (d / "auth.json").write_text("{}")
+    for cache in ("cover-cache", "artist-art"):  # up to 200 MB and 5,000 pictures, made again when needed
+        (d / cache).mkdir()
+        (d / cache / "a.jpg").write_bytes(b"\xff\xd8\xff thumbnail")
+    r = cv.upgrade(d, "0.9.1")
+    assert r.status == "upgraded" and (r.backup / "auth.json").exists()
+    assert not (r.backup / "cover-cache").exists() and not (r.backup / "artist-art").exists()
+    assert (d / "cover-cache" / "a.jpg").exists()  # and the caches themselves are left as they are
+
+
 def test_an_up_to_date_folder_is_left_alone(tmp_path):
     d = tmp_path / "config"
     cv.upgrade(d, "0.9.1")

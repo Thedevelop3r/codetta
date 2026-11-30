@@ -40,14 +40,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
-import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.engine import (
     SUPPORTED_EXTENSIONS,
     MetadataEngine,
@@ -163,14 +162,7 @@ class PresetStore:
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self._path_for(preset.name)
         text = json.dumps(preset.to_dict(), indent=2, ensure_ascii=False) + "\n"
-        fd, temp_name = tempfile.mkstemp(prefix=".codetta-", suffix=".json", dir=self.directory)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.replace(temp_name, path)
-        except BaseException:
-            Path(temp_name).unlink(missing_ok=True)
-            raise
+        atomic_write(path, text)
         return path
 
     def delete(self, name: str) -> None:

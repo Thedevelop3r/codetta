@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from codetta.core.atomicwrite import atomic_write
+
 MAX_FILES_PER_ENTRY = 50  # keep entries readable for huge batch edits
 
 
@@ -30,6 +32,7 @@ class ActivityLog:
         self._lock = threading.Lock()
         self._next_id = 1
         self._lines_in_file = 0
+        self._torn = False  # the file ends half-way through a line (a crash while writing it)
         self._load()
 
     def add(
@@ -129,9 +132,11 @@ class ActivityLog:
         if not self.file or not self.file.is_file():
             return
         try:
-            lines = self.file.read_text(encoding="utf-8").splitlines()
+            text = self.file.read_text(encoding="utf-8")
         except OSError:
             return
+        lines = text.splitlines()
+        self._torn = bool(text) and not text.endswith("\n")
         for line in lines:  # the deque keeps only the newest ``keep`` entries
             try:
                 entry = json.loads(line)
@@ -151,7 +156,10 @@ class ActivityLog:
         try:
             self.file.parent.mkdir(parents=True, exist_ok=True)
             with open(self.file, "a", encoding="utf-8") as f:
-                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                # After a crash mid-line, start on a new line: glued onto the broken one, this
+                # entry (and its undo) would be lost the next time the log is read.
+                f.write(("\n" if self._torn else "") + json.dumps(entry, ensure_ascii=False) + "\n")
+            self._torn = False
             self._lines_in_file += 1
             if self._lines_in_file > self.keep * 2:
                 self._rewrite()  # trim while running, not only at the next restart
@@ -160,12 +168,8 @@ class ActivityLog:
 
     def _rewrite(self) -> None:
         try:
-            tmp = self.file.with_suffix(".tmp")
-            tmp.write_text(
-                "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in self._entries),
-                encoding="utf-8",
-            )
-            tmp.replace(self.file)
+            atomic_write(self.file, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in self._entries))
             self._lines_in_file = len(self._entries)
+            self._torn = False
         except OSError:
             pass

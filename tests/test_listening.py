@@ -71,6 +71,31 @@ def test_playlist_update_add_remove_and_delete():
     assert not store.update_playlist(999)
 
 
+def test_a_playlist_change_that_fails_half_way_changes_nothing(tmp_path):
+    import sqlite3
+    store = Listening(tmp_path / "listening.sqlite3")
+    pid = store.create_playlist("Road", ["a", "b", "c"])
+    real = store.db
+
+    class FullDisk:  # the old songs are deleted, then writing the new list fails
+        def __getattr__(self, name):
+            return getattr(real, name)
+
+        def executemany(self, *args):
+            raise sqlite3.OperationalError("database or disk is full")
+
+    store.db = FullDisk()
+    for change in (lambda: store.replace_playlist(pid, ["z"], name="New"),
+                   lambda: store.update_playlist(pid, add=["d"]),
+                   lambda: store.create_playlist("Other", ["x"])):
+        with pytest.raises(sqlite3.OperationalError):
+            change()
+    store.db = real
+    pl = store.playlist(pid)
+    assert (pl.name, pl.paths) == ("Road", ["a", "b", "c"])  # was renamed and left empty
+    assert [p.name for p in store.playlists()] == ["Road"]  # no empty "Other" either
+
+
 def test_survives_a_restart(tmp_path):
     db = tmp_path / "listening.sqlite3"
     Listening(db).star("s", ["A/1.flac"])
@@ -133,6 +158,28 @@ def test_failed_listens_are_kept_and_sent_later(tmp_path):
     assert wait_for(lambda: s.pending() == 0)
     assert any(c[2] and c[2]["listen_type"] == "import" and c[2]["payload"][0]["track_metadata"]["track_name"] == "One"
                for c in fake.calls)
+
+
+def test_one_listen_listenbrainz_refuses_never_costs_the_others(tmp_path):
+    sent = []
+
+    def picky(url, headers, body):  # refuses a whole batch that holds one listen with no title
+        if url.endswith("/validate-token"):
+            return 200, b'{"valid": true, "user_name": "gav"}'
+        payload = json.loads(body)["payload"]
+        if any(not p["track_metadata"]["track_name"] for p in payload):
+            return 400, b'{"error": "track_name is required"}'
+        sent.extend(p["track_metadata"]["track_name"] for p in payload)
+        return 200, b'{"status": "ok"}'
+
+    s = Scrobbler(tmp_path, lambda: True, post=picky)
+    s.set_token("t" * 36)
+    kept = [{"listened_at": n, "track_metadata": {"artist_name": "A", "track_name": t}} for n, t in
+            enumerate(["One", "", "Three"], 1)]
+    s.pending_file.write_text("".join(json.dumps(x) + "\n" for x in kept))
+    s.flush()
+    assert sent == ["One", "Three"]  # both were dropped with the bad one
+    assert s.pending() == 0
 
 
 def test_the_env_token_is_locked(tmp_path):
