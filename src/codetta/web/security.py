@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import json
 from urllib.parse import urlsplit
 
@@ -70,12 +71,39 @@ def _host_only(host: str) -> str:
     return host.rsplit(":", 1)[0] if host.count(":") == 1 else host
 
 
+def _never_a_rebinding_name(host: str) -> bool:
+    """An IP address, or a name without a dot ("localhost", a Docker container's "codetta"):
+    what a reverse proxy connects with. A DNS-rebinding page is always on a public domain the
+    attacker registered, which has a dot."""
+    if host and "." not in host:
+        return True
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
 class GuardMiddleware:
     """Pure ASGI middleware (runs before FastAPI reads anything)."""
 
     def __init__(self, app, allowed_hosts: set[str] | None = None) -> None:
         self.app = app
         self.allowed_hosts = {h.strip().lower() for h in allowed_hosts or set() if h.strip()}
+
+    def _host_allowed(self, headers: dict[str, str]) -> bool:
+        """Is this request addressed to one of the allowed names?
+
+        In a DNS-rebinding attack the page is on the attacker's own domain, so Host is always that
+        name: the browser sets it from the address, and the page can't change it. The page *can*
+        add an X-Forwarded-Host header (to its own site, as it sees it), so that header only
+        counts when Host is what a reverse proxy that replaces it sends (an IP address, or a
+        container name like "codetta"), never a name an attacker's domain could have."""
+        host = _host_only(headers.get("host", ""))
+        if host in self.allowed_hosts:
+            return True
+        forwarded = _host_only(_first(headers.get("x-forwarded-host", "")))
+        return bool(forwarded) and forwarded in self.allowed_hosts and _never_a_rebinding_name(host)
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
@@ -86,10 +114,11 @@ class GuardMiddleware:
         path = scope["path"]
         # The names this request was addressed to: Host, and behind a reverse
         # proxy the original one it forwards. (A web page can't set
-        # X-Forwarded-Host on a cross-site request, so trusting it is safe.)
+        # X-Forwarded-Host on a cross-site request, so the cross-site check below can trust it.
+        # The allowed-names check can't: see _host_allowed.)
         hosts = [h for h in (headers.get("host", ""), _first(headers.get("x-forwarded-host", ""))) if h]
 
-        if self.allowed_hosts and not any(_host_only(h) in self.allowed_hosts for h in hosts):
+        if self.allowed_hosts and not self._host_allowed(headers):
             return await _reject(send, 421, "This server doesn't answer to that host name.")
 
         # /rest/ (music apps) never uses the session cookie (every request carries the app's own

@@ -317,6 +317,23 @@ def test_allowed_hosts_behind_a_reverse_proxy(music, tmp_path):
         assert res.status_code == 200
 
 
+@pytest.mark.parametrize("proxy_host", ["127.0.0.1:8111", "[::1]:8111", "localhost:8111", "codetta"])
+def test_allowed_hosts_behind_proxies_that_replace_host(music, tmp_path, proxy_host):
+    with make_client(music, tmp_path, allowed_hosts=("music.example.com",)) as c:
+        res = c.get("/api/health", headers={"Host": proxy_host, "X-Forwarded-Host": "music.example.com"})
+        assert res.status_code == 200
+
+
+def test_a_rebinding_page_cant_name_an_allowed_host_itself(music, tmp_path):
+    # The attacker's domain now points at Codetta, so its page talks to Codetta as its own site and
+    # may add any header it likes. Host is still the attacker's domain: the browser sets that one.
+    with make_client(music, tmp_path, allowed_hosts=("music-server",)) as c:
+        res = c.post("/api/auth/setup", json={"username": "x", "password": "yyyyyyyy"},
+                     headers={"Host": "rebind.attacker.example", "X-Forwarded-Host": "music-server",
+                              "Sec-Fetch-Site": "same-origin"})
+        assert res.status_code == 421  # it claimed the fresh install
+
+
 def test_multi_hop_forwarded_host(client):
     res = client.post("/api/auth/logout", headers={
         "Origin": "https://a.example", "X-Forwarded-Host": "a.example, b.internal"})
