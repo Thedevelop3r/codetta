@@ -77,6 +77,20 @@ def test_too_many_wrong_passwords_lock_out_for_a_while(client):
     assert body["status"] == "failed" and "Too many" in body["error"]["message"]
 
 
+def test_a_picture_link_never_resets_the_count_of_wrong_passwords(client):
+    from urllib.parse import parse_qs, urlsplit
+    pw = turn_on(client)
+    artist, _, _ = first_song_ids(client, pw)
+    url = j(client, "getArtistInfo2", pw, id=artist)["artistInfo2"]["largeImageUrl"]
+    picture = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}  # handed out to apps, opens without a password
+    for _ in range(6):
+        for _ in range(4):
+            client.get("/rest/ping", params={"u": "owner", "p": "wrong", "f": "json"})
+        client.get("/rest/getCoverArt", params=picture)  # used to wipe the count: endless guessing
+    body = client.get("/rest/ping", params={"u": "owner", "p": pw, "f": "json"}).json()["subsonic-response"]
+    assert body["status"] == "failed" and "Too many" in body["error"]["message"]
+
+
 def test_xml_is_the_default(client):
     pw = turn_on(client)
     r = client.get("/rest/ping", params={"u": "owner", "p": pw})

@@ -720,7 +720,8 @@ def register(app, shared) -> None:
                 if exc.code != MISSING:
                     limiter.failed(key)
                 raise
-            limiter.succeeded(key)
+            if not signed:  # a picture link proves nothing: it mustn't wipe the count of wrong passwords
+                limiter.succeeded(key)
             client = params.get("c", "")
             if client and time.time() - last_seen.get(client, 0) > 60:
                 last_seen[client] = time.time()
