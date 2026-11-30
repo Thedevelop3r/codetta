@@ -160,6 +160,28 @@ def test_failed_listens_are_kept_and_sent_later(tmp_path):
                for c in fake.calls)
 
 
+def test_one_listen_listenbrainz_refuses_never_costs_the_others(tmp_path):
+    sent = []
+
+    def picky(url, headers, body):  # refuses a whole batch that holds one listen with no title
+        if url.endswith("/validate-token"):
+            return 200, b'{"valid": true, "user_name": "gav"}'
+        payload = json.loads(body)["payload"]
+        if any(not p["track_metadata"]["track_name"] for p in payload):
+            return 400, b'{"error": "track_name is required"}'
+        sent.extend(p["track_metadata"]["track_name"] for p in payload)
+        return 200, b'{"status": "ok"}'
+
+    s = Scrobbler(tmp_path, lambda: True, post=picky)
+    s.set_token("t" * 36)
+    kept = [{"listened_at": n, "track_metadata": {"artist_name": "A", "track_name": t}} for n, t in
+            enumerate(["One", "", "Three"], 1)]
+    s.pending_file.write_text("".join(json.dumps(x) + "\n" for x in kept))
+    s.flush()
+    assert sent == ["One", "Three"]  # both were dropped with the bad one
+    assert s.pending() == 0
+
+
 def test_the_env_token_is_locked(tmp_path):
     s = Scrobbler(tmp_path, lambda: True, env_token="e" * 36, post=FakeLB())
     s.set_token("other")

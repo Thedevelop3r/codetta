@@ -171,21 +171,26 @@ class Scrobbler:
                 self._keep([body])
 
     def _send(self, body: dict) -> bool:
+        """Sent, or refused as malformed (dropped, not retried forever)."""
+        return self._submit(body) in (200, 400)
+
+    def _submit(self, body: dict) -> int | None:
+        """ListenBrainz's answer (200: taken), or None when it couldn't be asked."""
         if not self.ready:
-            return False
+            return None
         try:
             status, raw = self.post(f"{API}/submit-listens", {"Authorization": f"Token {self.token}",
                                                              "Content-Type": "application/json"},
                                     json.dumps(body).encode())
         except (OSError, ValueError) as exc:
             self.last_error = f"Couldn't reach ListenBrainz: {exc}"
-            return False
+            return None
         if status == 200:
             self.last_error = None
             self.sent += len(body.get("payload") or [])
-            return True
-        self.last_error = f"ListenBrainz said {status}: {_json(raw).get('error', '')}".rstrip(": ")
-        return status in (400,)  # a listen ListenBrainz refuses as malformed is dropped, not retried forever
+        else:
+            self.last_error = f"ListenBrainz said {status}: {_json(raw).get('error', '')}".rstrip(": ")
+        return status
 
     # --- Listens that couldn't be sent yet ---------------------------------------------------------
 
@@ -221,7 +226,15 @@ class Scrobbler:
                 continue
         for i in range(0, len(listens), BATCH):
             chunk = listens[i:i + BATCH]
-            if not self._send({"listen_type": "import", "payload": chunk}):
+            status = self._submit({"listen_type": "import", "payload": chunk})
+            if status == 400 and len(chunk) > 1:
+                # One malformed listen makes ListenBrainz refuse the whole batch: send them one at a
+                # time, so only that one is dropped instead of up to a hundred good ones with it.
+                for j, one in enumerate(chunk):
+                    if not self._send({"listen_type": "import", "payload": [one]}):
+                        self._keep([{"payload": chunk[j:] + listens[i + BATCH:]}])
+                        return
+            elif status not in (200, 400):
                 self._keep([{"payload": listens[i:]}])
                 return
 
