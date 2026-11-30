@@ -235,6 +235,10 @@ class Lidarr:
         self.request = request
         self.quiet = quiet  # None: SYNC_QUIET_SECONDS (read when used, so tests can shorten it)
         self.check_result = Check()
+        # The last answer Lidarr gave. A check that fails (Lidarr restarting, the network) says
+        # nothing about its folders or renaming, so those keep following this one meanwhile:
+        # otherwise Codetta would rename files Lidarr names, until the next hourly check.
+        self.known = Check()
         self._pending: set[str] = set()
         self._last_change = 0.0
         self._cv = threading.Condition()
@@ -253,7 +257,7 @@ class Lidarr:
 
     def check(self) -> Check:
         if not self.store.configured:
-            self.check_result = Check(error="Add your Lidarr's address and its API key.", at=time.time())
+            self.check_result = self.known = Check(error="Add your Lidarr's address and its API key.", at=time.time())
             return self.check_result
         c = self.client()
         try:
@@ -264,6 +268,8 @@ class Lidarr:
                            roots=[Root(r, find_folder(r, artists, self.music_dir)) for r in roots])
         except LidarrError as exc:
             result = Check(error=str(exc), at=time.time())
+        else:
+            self.known = result
         self.check_result = result
         return result
 
@@ -298,7 +304,7 @@ class Lidarr:
 
     def folders(self) -> list[tuple[str, str]]:
         """(library folder, Lidarr path) for each of Lidarr's root folders found in the library."""
-        return [(r.folder, r.lidarr.rstrip("/")) for r in self.check_result.roots if r.folder is not None]
+        return [(r.folder, r.lidarr.rstrip("/")) for r in self.known.roots if r.folder is not None]
 
     def managed(self, rel: str) -> bool:
         """Is this library path inside one of Lidarr's folders?"""
@@ -306,7 +312,7 @@ class Lidarr:
 
     def names_files(self, rel: str) -> bool:
         """Should Codetta leave this file's name and folder to Lidarr?"""
-        return (self.active and self.check_result.ok and self.check_result.renames
+        return (self.active and self.known.ok and self.known.renames
                 and self.store.settings.names == NAMES_AUTO and self.managed(rel))
 
     def lidarr_path(self, rel_folder: str) -> str | None:

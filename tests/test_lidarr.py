@@ -144,6 +144,17 @@ def test_files_in_lidarrs_folders_keep_their_names_while_lidarr_renames(music, t
     c.__exit__(None, None, None)
 
 
+def test_files_lidarr_names_keep_their_names_while_lidarr_cant_be_reached(music, tmp_path):
+    fake = FakeLidarr(renames=True)
+    c = make(music, tmp_path, fake)
+    fake.down = True  # Lidarr restarting during the hourly check
+    assert c.post("/api/lidarr/test").json()["check"]["ok"] is False
+    r = c.post("/api/organize/apply", json={"folder": "Radiohead/In Rainbows (2007)", "pattern": "{albumartist}/{album}/{title}"}).json()
+    assert r["moved"] == 0  # a failed check made Codetta rename the files Lidarr names
+    assert (music / "Radiohead" / "In Rainbows (2007)" / "01 - 15 Step.flac").exists()
+    c.__exit__(None, None, None)
+
+
 def test_choosing_codetta_for_names_lets_organize_move_them(music, tmp_path):
     c = make(music, tmp_path, FakeLidarr(renames=True), names="codetta")
     d = c.get("/api/lidarr").json()
