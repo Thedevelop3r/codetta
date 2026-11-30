@@ -34,6 +34,21 @@ def names(d):
     return [t["path"].rsplit("/", 1)[1] for t in d["tracks"]]
 
 
+def test_taking_a_song_out_never_takes_another_when_a_music_app_changed_the_playlist(client, monkeypatch):
+    from codetta.core.listening import Listening
+    pid = client.post("/api/playlists", json={"name": "Mix", "paths": [f"{A}/01.flac", f"{A}/03.flac"]}).json()["id"]
+    real = Listening.update_playlist
+
+    def meanwhile(self, pid, **kw):  # a music app puts a song at the top just before this change lands
+        self.replace_playlist(pid, [f"{A}/02.flac"] + self.playlist(pid).paths)
+        return real(self, pid, **kw)
+
+    monkeypatch.setattr(Listening, "update_playlist", meanwhile)
+    client.put(f"/api/playlists/{pid}", json={"remove": [f"{A}/03.flac"]})
+    d = client.get("/api/yours", params={"view": "playlist", "id": pid}).json()
+    assert names(d) == ["02.flac", "01.flac"]  # took out 01.flac, and kept the song asked to go
+
+
 def test_favourites_and_plays(client):
     d = client.get("/api/yours").json()
     assert (d["starred"], d["played"], d["playlists"]) == (0, 0, [])

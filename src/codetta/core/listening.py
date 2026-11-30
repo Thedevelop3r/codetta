@@ -211,13 +211,15 @@ class Listening:
             return True
 
     def update_playlist(self, pid: int, *, name: str | None = None, comment: str | None = None, public: bool | None = None,
-                        add: list[str] = (), remove: list[int] = ()) -> bool:
+                        add: list[str] = (), remove: list[int] = (), remove_paths: Iterable[str] = ()) -> bool:
+        """``remove``: positions; ``remove_paths``: every copy of these songs, found as the playlist
+        is now (inside the transaction), so a change made meanwhile never shifts what goes."""
         with self._transaction():
             pl = self.playlist(pid)
             if pl is None:
                 return False
-            drop = set(remove)
-            paths = [p for i, p in enumerate(pl.paths) if i not in drop] + list(add)
+            drop, gone = set(remove), set(remove_paths)
+            paths = [p for i, p in enumerate(pl.paths) if i not in drop and p not in gone] + list(add)
             for col, value in (("name", name.strip()[:200] if name is not None else None),
                                ("comment", comment[:1000] if comment is not None else None),
                                ("public", int(public) if public is not None else None)):
