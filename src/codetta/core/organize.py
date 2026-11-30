@@ -231,14 +231,11 @@ def load_pattern(file: Path) -> str:
 
 def save_pattern(file: Path, pattern: str) -> None:
     import json
-    import tempfile
+
+    from codetta.core.atomicwrite import atomic_write
 
     pattern = check_pattern(pattern)
-    file.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".organize-", dir=file.parent)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        json.dump({"pattern": pattern}, f, indent=2)
-    os.replace(tmp, file)
+    atomic_write(file, json.dumps({"pattern": pattern}, indent=2))
 
 
 

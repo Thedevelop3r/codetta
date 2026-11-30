@@ -15,6 +15,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from codetta.core.atomicwrite import atomic_write
+
 MAX_FILES_PER_ENTRY = 50  # keep entries readable for huge batch edits
 
 
@@ -160,12 +162,7 @@ class ActivityLog:
 
     def _rewrite(self) -> None:
         try:
-            tmp = self.file.with_suffix(".tmp")
-            tmp.write_text(
-                "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in self._entries),
-                encoding="utf-8",
-            )
-            tmp.replace(self.file)
+            atomic_write(self.file, "".join(json.dumps(e, ensure_ascii=False) + "\n" for e in self._entries))
             self._lines_in_file = len(self._entries)
         except OSError:
             pass

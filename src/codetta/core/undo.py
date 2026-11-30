@@ -34,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.engine import MetadataEngine, MetadataError
 
 
@@ -53,11 +54,9 @@ class ArtStore:
         digest = sha256(data)
         path = self.directory / digest
         if not path.exists():
-            self.directory.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".codetta-", dir=self.directory)
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, path)
+            # Synced: the file is only written when missing, so one left empty by a power cut
+            # would never be fixed, and undo would put back a blank cover.
+            atomic_write(path, data)
         return digest
 
     def load(self, digest: str | None) -> bytes | None:

@@ -20,9 +20,7 @@ without waiting after the first time.
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import threading
 import time
 import urllib.parse
@@ -30,6 +28,7 @@ from collections.abc import Callable, Iterable
 from pathlib import Path
 
 from codetta.core.artists import pieces
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.catalogs import DEEZER_API, DeezerBusy, deezer_artist
 from codetta.core.providers import ProviderError
 
@@ -91,11 +90,7 @@ class ArtistInfo:
 
     def _save(self) -> None:
         try:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".artist-info-", dir=self.file.parent)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self.cache, f)
-            os.replace(tmp, self.file)
+            atomic_write(self.file, json.dumps(self.cache))
         except OSError:
             pass
 

@@ -22,13 +22,13 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import shutil
-import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 log = logging.getLogger("codetta.config")
 
@@ -87,14 +87,7 @@ def read_version(config_dir: Path) -> int | None:
 
 def _stamp(config_dir: Path, version: int, app_version: str) -> None:
     payload = json.dumps({"version": version, "written_by": app_version}, indent=2) + "\n"
-    fd, tmp = tempfile.mkstemp(dir=config_dir, prefix=".config-version-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(payload)
-        os.replace(tmp, config_dir / FILE)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    atomic_write(config_dir / FILE, payload)
 
 
 def _settings_files(config_dir: Path) -> list[Path]:

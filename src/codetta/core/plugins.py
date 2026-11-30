@@ -19,14 +19,13 @@ import importlib
 import importlib.util
 import json
 import logging
-import os
 import re
 import sys
-import tempfile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.plugins import API_VERSION, Action, PluginAPI
 from codetta.plugins.builtin import BUILTIN
 
@@ -75,11 +74,7 @@ class PluginManager:
             return set()
 
     def _save_state(self) -> None:
-        self.state_file.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".plugins-", dir=self.state_file.parent)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"enabled": sorted(self.enabled)}, f)
-        os.replace(tmp, self.state_file)
+        atomic_write(self.state_file, json.dumps({"enabled": sorted(self.enabled)}))
 
     def _register(self, info: PluginInfo, action: Action) -> None:
         self.actions[action.id] = action

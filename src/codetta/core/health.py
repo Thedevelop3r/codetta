@@ -20,7 +20,6 @@ import hashlib
 import json
 import os
 import re
-import tempfile
 import threading
 import unicodedata
 from collections import Counter
@@ -28,6 +27,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.library import is_special
 from codetta.core.inbox import DISC_FOLDER
 
@@ -545,13 +545,5 @@ class HealthStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".health-", dir=self.file.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"enabled": self.enabled, "disabled": sorted(self.disabled),
-                               "ignored": sorted(self.ignored)}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"enabled": self.enabled, "disabled": sorted(self.disabled),
+                                                "ignored": sorted(self.ignored)}))

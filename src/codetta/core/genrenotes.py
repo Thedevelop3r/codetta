@@ -7,11 +7,11 @@ Wikipedia's text without losing yours (``wiki``), and switch to yours again late
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import threading
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 MAX_TEXT = 5000
 MAX_NOTES = 2000
@@ -68,15 +68,4 @@ class GenreNotes:
         return note
 
     def _save(self) -> None:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".genre-notes-", dir=self.file.parent)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self.notes, f, ensure_ascii=False)
-            os.replace(tmp, self.file)
-        except BaseException:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
+        atomic_write(self.file, json.dumps(self.notes, ensure_ascii=False))

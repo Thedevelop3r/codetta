@@ -26,10 +26,8 @@ readable by its owner only. The API key is never sent back to the page.
 from __future__ import annotations
 
 import json
-import os
 import posixpath
 import re
-import tempfile
 import threading
 import time
 import urllib.error
@@ -37,6 +35,7 @@ import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.library import is_special
 
 NAMES_AUTO = "auto"  # Lidarr names files in its folders when its renaming is on
@@ -172,16 +171,7 @@ class LidarrStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".lidarr-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"settings": asdict(self.settings)}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"settings": asdict(self.settings)}), private=True)
 
 
 # --- Where Lidarr's folders are in the library ----------------------------------------------

@@ -23,9 +23,7 @@ in the config folder, readable by its owner only.
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import threading
 import time
 import urllib.error
@@ -36,6 +34,8 @@ from collections.abc import Callable
 from datetime import datetime
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 # Job statuses.
 SEARCHING = "searching"
@@ -507,17 +507,8 @@ class SoulseekStore:
         with self.lock:
             data = {"settings": asdict(self.settings), "jobs": {k: asdict(j) for k, j in self.jobs.items()},
                     "blocked": sorted(self.blocked)}
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".slskd-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(data, f, ensure_ascii=False)
-                os.replace(tmp, self.file)
-                self._saved = time.time()
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps(data, ensure_ascii=False), private=True)
+            self._saved = time.time()
 
     def add_job(self, query: str, upgrade: str = "") -> Job:
         with self.lock:

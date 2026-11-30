@@ -18,13 +18,13 @@ iTunes produce (see catalogs.py), so the review, safe writing and undo all work 
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 API = "https://api.discogs.com"
 MIN_INTERVAL = 1.0  # seconds between requests
@@ -249,16 +249,7 @@ class DiscogsToken:
 
     def save(self, token: str) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".discogs-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"token": token}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps({"token": token}), private=True)
             self.saved = token
 
 

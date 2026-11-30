@@ -9,9 +9,9 @@ JPEG, PNG or WebP image and store it, one file per user, in the config folder.
 from __future__ import annotations
 
 import hashlib
-import os
-import tempfile
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 MAX_AVATAR_BYTES = 2 * 1024 * 1024  # the browser sends ~10-30 KB; this is a generous cap
 
@@ -73,14 +73,7 @@ class AvatarStore:
         self.directory.mkdir(parents=True, exist_ok=True)
         old = self._find(username)
         target = self.directory / f"{self._base(username)}.{_TYPES[mime]}"
-        fd, tmp = tempfile.mkstemp(prefix=".codetta-", dir=self.directory)
-        try:
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, target)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        atomic_write(target, data)
         if old is not None and old != target:
             old.unlink(missing_ok=True)
 

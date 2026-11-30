@@ -14,15 +14,15 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import queue
-import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 log = logging.getLogger("codetta")
 
@@ -103,16 +103,7 @@ class Scrobbler:
         self._save()
 
     def _save(self) -> None:
-        self.file.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(prefix=".listenbrainz-", dir=self.file.parent)
-        try:
-            os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump({"token": self._token, "user_name": self.user_name}, f)
-            os.replace(tmp, self.file)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        atomic_write(self.file, json.dumps({"token": self._token, "user_name": self.user_name}), private=True)
 
     def validate(self) -> str:
         """The ListenBrainz user name the token belongs to; ListenBrainzError if it's not valid."""
@@ -204,8 +195,7 @@ class Scrobbler:
             try:
                 lines = self.pending_file.read_text("utf-8").splitlines() if self.pending_file.exists() else []
                 lines = (lines + [json.dumps(x) for x in listens])[-MAX_PENDING:]
-                self.pending_file.parent.mkdir(parents=True, exist_ok=True)
-                self.pending_file.write_text("\n".join(lines) + "\n", "utf-8")
+                atomic_write(self.pending_file, "\n".join(lines) + "\n")
             except OSError:
                 pass
 

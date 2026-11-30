@@ -23,10 +23,8 @@ import hashlib
 import hmac
 import json
 import logging
-import os
 import re
 import secrets
-import tempfile
 import threading
 import time
 from collections.abc import Iterable
@@ -35,6 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
+from codetta.core.atomicwrite import atomic_write
 from codetta.core.index import sfold
 
 log = logging.getLogger("codetta")
@@ -474,17 +473,9 @@ class SubsonicStore:
 
     def save(self) -> None:
         with self.lock:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".subsonic-", dir=self.file.parent)
-            try:
-                os.fchmod(fd, 0o600)
-                s = self.settings
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump({"enabled": s.enabled, "password": s.password, "transcode": s.transcode, "format": s.format}, f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            s = self.settings
+            atomic_write(self.file, json.dumps({"enabled": s.enabled, "password": s.password,
+                                                "transcode": s.transcode, "format": s.format}), private=True)
 
 
 def check_login(params: dict, username: str, password: str) -> None:

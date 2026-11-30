@@ -16,11 +16,11 @@ Preferences only reorder candidates; they never make an uncertain match look cer
 from __future__ import annotations
 
 import json
-import os
 import re
-import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 FORMATS = {"any": "", "digital": "digital media", "cd": "cd", "vinyl": "vinyl"}
 # Whole words, so "CD" doesn't match a promo "CD-R"; "2×CD", "Enhanced CD" and '12" Vinyl' still do.
@@ -74,15 +74,7 @@ class EditionStore:
                 raise ValueError("Use a two-letter country code for the iTunes store (like DE or US), or leave it empty")
             p.store = store
         if save:
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".editions-", dir=self.file.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(asdict(p), f)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps(asdict(p)))
         return p
 
 

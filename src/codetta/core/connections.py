@@ -15,11 +15,11 @@ Who decides, strongest first:
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import threading
 from dataclasses import dataclass
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 
 @dataclass(frozen=True)
@@ -211,12 +211,4 @@ class ConnectionStore:
                     self._enabled[cid] = bool(on)
             self._chosen = True
             data = {"chosen": True, "enabled": dict(sorted(self._enabled.items()))}
-            self.file.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".connections-", dir=self.file.parent)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    json.dump(data, f, indent=2)
-                os.replace(tmp, self.file)
-            except BaseException:
-                Path(tmp).unlink(missing_ok=True)
-                raise
+            atomic_write(self.file, json.dumps(data, indent=2))
