@@ -106,6 +106,20 @@ def test_filling_in_writes_real_files_and_can_be_undone(client):
     assert "title" not in tags(client, "02 - Bodysnatchers.mp3")
 
 
+def test_a_pattern_that_would_take_forever_is_refused():
+    import time
+    for pattern in ("{title}{skip}", "{artist} - {title}{album}", "{title}" + "{skip}" * 9 + "x"):
+        with pytest.raises(PatternError, match="Put something between"):
+            compile_pattern(pattern)  # the last one took 8 s per file name, one more tag 30 s, and so on
+    with pytest.raises(PatternError, match="too many tags"):
+        compile_pattern(" ".join(["{skip}"] * 13) + " {title}")
+    p = compile_pattern("{track}{title}")  # a number then the title: clear where one ends
+    assert p.match("A/01Song.flac")["title"] == "Song"
+    start = time.time()
+    compile_pattern(" - ".join(["{skip}"] * 11) + " - {title}").match("A/" + "a - " * 30 + ".flac")
+    assert time.time() - start < 2
+
+
 def test_a_bad_pattern_is_refused_and_paths_stay_inside(client):
     assert client.post("/api/tags/from-names", json={"folder": FOLDER, "pattern": "{oops}"}).status_code == 422
     assert client.post("/api/tags/from-names", json={"paths": ["../x.flac"], "pattern": "{title}"}).status_code in (400, 422)

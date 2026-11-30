@@ -21,6 +21,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Security: a picture link could be used to guess the music-app password without limit.** Opening a cover picture's link (which music apps are given, and some share, say in a "now playing" status) wiped the count of wrong passwords, so a guesser could try four, open the picture, and start again. Picture links no longer reset it.
 - **Security: `CODETTA_ALLOWED_HOSTS` could be got round by the DNS-rebinding attack it's there to block.** The page doing it could add an `X-Forwarded-Host` header naming an allowed host, and get through to a fresh install's setup screen (or to everything, with sign-in turned off). That header now only counts when it comes through a reverse proxy.
 - **Fix: changing only the case of a folder's name (`album` to `Album`) could leave files in a hidden-away `….codetta-rename` folder** if the second step failed, with nothing in Activity to say where they were. They're now listed in Activity, and Undo puts them back.
+- **Fix: a pattern in Tags from file names could keep the server busy for hours.** Two tags with nothing between them (`{title}{skip}…`) made Codetta try every way of splitting each name; each extra tag multiplied the time, and the preview runs while you type. Such patterns are now refused with a note to put a space or a dash between the tags (a number then a tag, like `{track}{title}`, still works), and a pattern can hold at most 12 tags.
 
 ## 0.16.1 (2026-11-29)
 

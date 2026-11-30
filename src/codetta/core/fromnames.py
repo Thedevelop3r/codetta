@@ -54,6 +54,7 @@ SUGGESTIONS = (
     "{title}_{year}_{skip}",
     "{title}",  # at least the title, from a plain name
 )
+MAX_TAGS = 12  # more than any real pattern needs; each one makes matching slower
 _PLACEHOLDER = re.compile(r"\{([a-z_]+)\}", re.IGNORECASE)
 
 
@@ -130,6 +131,14 @@ def compile_pattern(text: str) -> Pattern:
             parts.append(piece)
     if not any(f for f in fields):
         raise PatternError("Put at least one tag in braces, like {title}.")
+    if len(fields) > MAX_TAGS:
+        raise PatternError(f"That's too many tags for one pattern (at most {MAX_TAGS}).")
+    for a, b in zip(parts, parts[1:]):
+        # "{title}{skip}": nothing says where one ends, and trying every split of every name
+        # takes forever (each extra tag multiplies the time, minutes to hours per file).
+        if isinstance(a, tuple) and isinstance(b, tuple) and a[1] not in _SHAPES:
+            raise PatternError(f"Put something between {{{a[1]}}} and {{{b[1]}}}, like a space or a dash: "
+                               "otherwise there's no telling where one ends and the next begins.")
     regex = []
     for n, part in enumerate(parts):
         if isinstance(part, tuple):
