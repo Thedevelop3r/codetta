@@ -295,7 +295,8 @@ def create_app(settings: Settings | None = None, fetch_release: Fetcher = fetch_
     # Map Codetta's errors to HTTP status codes, with a readable message.
     def _error(status: int):
         async def handler(request: Request, exc: Exception) -> JSONResponse:
-            return JSONResponse(status_code=status, content={"detail": str(exc)})
+            # Paths as people see them ("A/b.flac"), never where they sit on the server's disk.
+            return JSONResponse(status_code=status, content={"detail": library.message(exc)})
 
         return handler
 
