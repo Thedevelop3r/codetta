@@ -175,7 +175,10 @@ class InboxStore:
                            or (unchanged and g.status == DOWNLOADING and now - g.updated >= self.settle_seconds))
                 if not settled and (g is None or g.status == DOWNLOADING or not unchanged):
                     settled = self._arrived(paths)  # only asked about albums that look unfinished
-                if g is None or (g.signature != sig and g.status not in (SKIPPED, FILED)):
+                # A filed album that was moved out (dest) and is back under the same folder name is a
+                # new download (fetched again, or another edition): it needs matching like any other.
+                refetched = g is not None and g.status == FILED and bool(g.dest)
+                if g is None or refetched or (g.signature != sig and g.status not in (SKIPPED, FILED)):
                     self.groups[key] = Group(key=key, paths=paths, signature=sig, updated=now,
                                              status=WAITING if settled else DOWNLOADING,
                                              note="" if settled else "Still arriving: waiting for the download to finish")

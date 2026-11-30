@@ -444,6 +444,28 @@ def test_slskd_being_unreachable_never_breaks_the_inbox(tmp_path):
     assert g.status == "downloading"  # just falls back to the file times
 
 
+def test_an_album_downloaded_again_after_it_was_filed_is_matched_again(tmp_path):
+    lib, store, album = _downloading_inbox(tmp_path, settle_seconds=0)
+    (g,) = store.sync(lib)
+    store.update(g.key, status="filed", dest="Artist/Album")  # filed: its files moved into the library
+    for f in album.iterdir():
+        f.unlink()
+    (g,) = store.sync(lib)  # still listed, to say where it went
+    assert g.status == "filed"
+    shutil.copy2(FIXTURES_DIR / "sample.flac", album / "01.flac")  # the same folder name arrives again
+    (g,) = store.sync(lib)
+    assert g.status == "waiting" and g.dest == ""  # was stuck as "filed", never looked at again
+
+
+def test_an_album_tagged_in_place_stays_filed(tmp_path):
+    lib, store, album = _downloading_inbox(tmp_path, settle_seconds=0)
+    (g,) = store.sync(lib)
+    store.update(g.key, status="filed", dest="")  # filed without Organize: the files stay put
+    (album / "01.flac").write_bytes((album / "01.flac").read_bytes() + b"tags")  # tagging changed their size
+    (g,) = store.sync(lib)
+    assert g.status == "filed"
+
+
 def test_transfer_progress_says_when_every_file_is_over():
     from codetta.core.slskd import transfer_progress
     done = [{"size": 10, "bytesTransferred": 10, "state": "Completed, Succeeded"},
