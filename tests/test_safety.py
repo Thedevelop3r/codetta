@@ -739,3 +739,19 @@ def test_a_genre_that_is_only_a_number_is_refused_with_a_clear_reason(fixture_co
     assert not [p for p in path.parent.iterdir() if p.name.startswith(".codetta-")]
     # With a word added, it saves.
     assert MetadataEngine().update_tags(path, {"genre": f"Genre {genre}"}).tags["genre"] == [f"Genre {genre}"]
+
+
+# --- One lock per file, however many files are edited -------------------------------------------
+
+
+def test_a_file_keeps_one_lock_while_thousands_of_others_are_edited():
+    import gc
+
+    from codetta.core.engine import file_lock
+    first = file_lock(Path("/music/a.flac"))  # taken by a save that hasn't started writing yet
+    others = [file_lock(Path(f"/music/other-{i}.flac")) for i in range(6000)]
+    del others
+    gc.collect()
+    # The old clean-up (past 5,000 locks) dropped every lock not held at that instant, so a second
+    # save of the same file got a new lock and both wrote at once.
+    assert file_lock(Path("/music/a.flac")) is first

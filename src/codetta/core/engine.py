@@ -14,6 +14,7 @@ import re
 import shutil
 import tempfile
 import threading
+import weakref
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -111,7 +112,10 @@ TagValue = str | Iterable[str] | None
 # One lock per file (by real path): two saves to the same file at the same
 # moment (two devices, a double-tap) take turns, and the second one starts from
 # the first one's result instead of overwriting it.
-_file_locks: dict[str, threading.Lock] = {}
+# Weak values: a lock stays registered while anyone holds it or is about to take it, and is
+# forgotten by itself once nobody does, so this can't grow forever and two threads can never
+# end up with different locks for the same file.
+_file_locks: weakref.WeakValueDictionary[str, threading.Lock] = weakref.WeakValueDictionary()
 _file_locks_guard = threading.Lock()
 
 
@@ -125,9 +129,6 @@ def _lock_for(path: Path) -> threading.Lock:
     with _file_locks_guard:
         lock = _file_locks.get(key)
         if lock is None:
-            if len(_file_locks) > 5000:  # forget idle locks so this can't grow forever
-                for k in [k for k, v in _file_locks.items() if not v.locked()]:
-                    del _file_locks[k]
             lock = _file_locks[key] = threading.Lock()
         return lock
 
