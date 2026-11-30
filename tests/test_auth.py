@@ -62,6 +62,30 @@ def test_auth_file_is_private_and_has_no_plain_password(tmp_path):
     assert PASSWORD not in file.read_text()
 
 
+def test_failed_account_save_keeps_the_old_password(tmp_path, monkeypatch):
+    file = tmp_path / "auth.json"
+    accounts = AccountStore(file)
+    accounts.create(USER, PASSWORD)
+
+    def full_disk(*args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    with pytest.raises(OSError):
+        accounts.set_password(USER, "a brand new password")
+    monkeypatch.undo()
+    assert AccountStore(file).check(USER, PASSWORD) is not None
+    assert os.listdir(tmp_path) == ["auth.json"]  # no temp file left
+
+
+def test_account_save_is_forced_to_disk(tmp_path, monkeypatch):
+    synced = []
+    real_fsync = os.fsync
+    monkeypatch.setattr(os, "fsync", lambda fd: (synced.append(fd), real_fsync(fd)))
+    AccountStore(tmp_path / "auth.json").create(USER, PASSWORD)
+    assert len(synced) >= 2  # the file, then its folder (where the system supports it)
+
+
 def test_setup_only_once(tmp_path):
     accounts = AccountStore(tmp_path / "auth.json")
     accounts.create(USER, PASSWORD)
@@ -102,6 +126,22 @@ def test_sessions_survive_restart_and_store_only_hashes(tmp_path):
     token = SessionStore(file).create(USER)
     assert token not in file.read_text()
     assert SessionStore(file).lookup(token) == USER
+
+
+def test_failed_sessions_save_keeps_signing_in_and_leaves_no_temp_file(tmp_path, monkeypatch):
+    file = tmp_path / "sessions.json"
+    sessions = SessionStore(file)
+    old = sessions.create(USER)
+
+    def full_disk(*args):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(os, "replace", full_disk)
+    new = sessions.create(USER)  # still works, in memory
+    monkeypatch.undo()
+    assert sessions.lookup(new) == USER
+    assert SessionStore(file).lookup(old) == USER  # the file on disk is intact
+    assert os.listdir(tmp_path) == ["sessions.json"]
 
 
 def test_expired_sessions_are_rejected(tmp_path):

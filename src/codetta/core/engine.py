@@ -46,6 +46,7 @@ from codetta.core.artwork import (
     read_picture,
     write_picture,
 )
+from codetta.core.atomicwrite import fsync_dir
 from codetta.core.tagmap import HIDDEN_ALIASES, ID3_FORMATS, is_tag_supported, tag_view
 
 __all__ = [
@@ -369,7 +370,7 @@ class MetadataEngine:
             if batch is not None:
                 batch.add(target.parent)  # flushed once per folder when the batch ends
             else:
-                _fsync_dir(target.parent)  # and the new name too, so a power cut can't undo the swap
+                fsync_dir(target.parent)  # and the new name too, so a power cut can't undo the swap
         except OSError as exc:
             raise MetadataError(f"Could not write to {path}: {exc}") from exc
         finally:
@@ -568,28 +569,13 @@ class WriteBatch:
         with self._lock:
             folders, self._folders = self._folders, set()
         for folder in folders:
-            _fsync_dir(folder)
+            fsync_dir(folder)
 
     def __enter__(self) -> WriteBatch:
         return self
 
     def __exit__(self, *exc) -> None:
         self.flush()
-
-
-def _fsync_dir(folder: Path) -> None:
-    """Flush a folder's entries (a rename) to disk. Best effort: not every system or
-    filesystem supports it (Windows, some network shares), and the data is already safe."""
-    try:
-        fd = os.open(folder, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
-    finally:
-        os.close(fd)
 
 
 def _copy_ownership(source: Path, dest: Path) -> None:

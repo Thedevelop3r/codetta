@@ -20,12 +20,13 @@ import hmac
 import json
 import os
 import secrets
-import tempfile
 import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
+
+from codetta.core.atomicwrite import atomic_write
 
 SESSION_DAYS = 30
 MAX_SESSIONS = 200  # signed-in browsers kept at once; the oldest is signed out past this
@@ -122,17 +123,8 @@ def validate_new_credentials(username: str, password: str) -> str:
 
 
 def _write_private_json(path: Path, data: object) -> None:
-    """Write JSON atomically, readable only by the owner (chmod 600)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".codetta-", suffix=".json", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+    """Write JSON atomically and durably, readable only by the owner (chmod 600)."""
+    atomic_write(path, json.dumps(data, indent=2), private=True)
 
 
 def _read_json(path: Path) -> object | None:

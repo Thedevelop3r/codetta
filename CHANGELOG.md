@@ -2,6 +2,10 @@
 
 All notable changes to Codetta. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- **Fix: a power cut right after saving could wipe the account**, on some disks (like ext4 with default settings), and reopen the first-run setup screen. The account and sign-ins files are now forced to disk before they replace the old ones, so a save either happens in full or not at all.
+
 ## 0.16.1 (2026-11-29)
 
 Rename or merge a genre, sort genres, and fixes, including Codetta's first outside contribution.
