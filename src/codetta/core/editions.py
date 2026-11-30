@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from codetta.core.atomicwrite import atomic_write
@@ -50,11 +50,16 @@ class EditionStore:
         except (OSError, ValueError):
             data = {}
         if isinstance(data, dict):
-            self.set(**{k: v for k, v in data.items() if k in asdict(self.prefs)}, save=False)
+            for k, v in data.items():  # one at a time: a value this version doesn't take is just skipped
+                if k in asdict(self.prefs):
+                    try:
+                        self.set(**{k: v}, save=False)
+                    except (ValueError, TypeError, AttributeError):
+                        pass  # never stop Codetta from starting over a preference
 
     def set(self, original_year: bool | None = None, format: str | None = None, country: str | None = None,
             avoid_deluxe: bool | None = None, store: str | None = None, save: bool = True) -> EditionPrefs:
-        p = self.prefs
+        p = replace(self.prefs)  # all checked before any of it is taken
         if original_year is not None:
             p.original_year = bool(original_year)
         if format is not None:
@@ -75,7 +80,9 @@ class EditionStore:
             p.store = store
         if save:
             atomic_write(self.file, json.dumps(asdict(p)))
-        return p
+        for k, v in asdict(p).items():
+            setattr(self.prefs, k, v)
+        return self.prefs
 
 
 def is_deluxe(summary: dict) -> bool:
