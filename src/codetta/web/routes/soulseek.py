@@ -127,7 +127,8 @@ def register(app, shared) -> None:
     def sk_run() -> None:
         while soulseek_store.active():
             try:
-                soulseek.tick(sk_locate)
+                if connections.enabled("slskd"):  # turned off in Settings → Connections: not a word to slskd
+                    soulseek.tick(sk_locate)
                 for job in list(soulseek_store.jobs.values()):
                     if job.leftovers:
                         sk_clear_leftovers(job)

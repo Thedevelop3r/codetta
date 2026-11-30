@@ -36,6 +36,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: a folder that couldn't be read for a moment during a library scan disappeared from search**, for example on a network share that dropped out or after a permission change. Its songs now stay in the index until a scan can look at the folder again; a folder that's really gone is still removed.
 - **Fix: connecting a Subsonic server (Navidrome, Gonic and others) failed with a server error when it had no music folders**, or sent its folder list in an unusual shape. Codetta now connects and simply lists no libraries, or the one it was sent.
 - **Fix: one edition preference Codetta didn't recognise in its saved settings stopped it from starting**, for example after going back to an earlier version. Such a value is now skipped. And a change to the edition preferences that's refused (say, a country code that isn't two letters) no longer applies the other preferences sent with it.
+- **Fix: turning Soulseek off in Settings → Connections didn't stop downloads already under way.** Codetta kept asking slskd about them every few seconds, including right after it started. It now leaves slskd alone while Soulseek is off, and carries on where it left off when it's turned back on.
 
 ## 0.16.1 (2026-11-29)
 

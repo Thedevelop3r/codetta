@@ -27,12 +27,13 @@ class DownloadingSlskd(FakeSlskd):
                                       "size": (source / n).stat().st_size, "bitDepth": 16, "sampleRate": 44100}
                                      for n in names]} for i, u in enumerate(sellers)])
         self.source, self.dl, self.fail = source, downloads, set(fail)
+        self.hold = False  # True: searches stay open until the test closes them
 
     def __call__(self, method, url, headers, body):
         out = super().__call__(method, url, headers, body)
         path = url.split("/api/v0", 1)[1]
         if method == "POST" and path == "/searches":
-            self.searches[json.loads(body)["id"]]["done"] = True
+            self.searches[json.loads(body)["id"]]["done"] = not self.hold
         if method == "POST" and path.startswith("/transfers/downloads/"):
             user = path.rsplit("/", 1)[1]
             if user in self.fail:
@@ -110,6 +111,26 @@ def test_search_needs_the_connection_and_the_inbox(client):
     connect(c)
     c.put("/api/connections", json={"enabled": {"slskd": False}})
     assert c.post("/api/slskd/search", json={"query": "Fixture Album"}).status_code == 403
+
+
+def test_turning_soulseek_off_stops_every_request_to_slskd(client):
+    c, fake = client()
+    connect(c)
+    fake.hold = True
+    job = c.post("/api/slskd/search", json={"query": "Coda Tester Fixture Album"}).json()["job"]
+    end = time.time() + 5
+    while not any("/searches/" in url for _, url in fake.calls):  # it's asking how the search is going
+        assert time.time() < end
+        time.sleep(0.02)
+    c.put("/api/connections", json={"enabled": {"slskd": False}})
+    time.sleep(0.1)  # a round that had already started
+    asked = len(fake.calls)
+    time.sleep(0.3)  # many rounds at 0.02 s
+    assert len(fake.calls) == asked  # it kept asking slskd while switched off
+    for search in fake.searches.values():
+        search["done"] = True
+    c.put("/api/connections", json={"enabled": {"slskd": True}})
+    wait_for(c, job["id"], reviewable)  # and carries on when it's back on
 
 
 def test_search_download_review_import(client, music):  # noqa: F811
