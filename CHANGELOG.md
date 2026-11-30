@@ -26,6 +26,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: some error messages showed where files sit on the server's disk** (`/music/Artist/song.flac`), for a file that's missing or can't be read, instead of the name you see in Codetta (`Artist/song.flac`).
 - **Fix: filing an album from the Inbox (or a Soulseek download) after reviewing its match wrote the tags a second time, with the default choices**, undoing what you'd picked in the review (fields left out, "only fill empty tags", a file left alone), and adding a second entry to Activity. It now files the album with the tags exactly as the review wrote them.
 - **Fix: filing after a review failed for a Deezer, iTunes or Discogs match**, with "That isn't a MusicBrainz release", after the tags had already been written, so the album stayed in the Inbox.
+- **Security: on Windows, a request could reach files outside the music folder on another drive.** A path like `D:/folder/song.flac` passed the checks and was joined into `D:folder\song.flac`: it could be played, have its lyrics read, or (with ReplayGain) have its tags written. Codetta for Windows now refuses any path with a `:` in it, which is never part of a real file name there.
 
 ## 0.16.1 (2026-11-29)
 

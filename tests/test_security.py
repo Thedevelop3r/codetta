@@ -835,3 +835,15 @@ def test_a_provider_token_is_dropped_when_redirected_to_another_host(two_servers
     seen.clear()
     http_get(f"{real}/search", "test", allow_http=True, headers={"Authorization": "Discogs token=secret"})
     assert seen[0]["authorization"] == "Discogs token=secret"
+
+
+def test_on_windows_a_path_never_reaches_another_drive_or_a_hidden_stream(tmp_path, monkeypatch):
+    import codetta.core.library as library_mod
+    from codetta.core.library import Library, LibraryPathError
+    monkeypatch.setattr(library_mod, "_WINDOWS", True)
+    lib = Library(tmp_path)
+    # There, "D:/secret/a.flac" joined onto C:\Music is D:secret\a.flac: another drive.
+    for path in ("D:/secret/a.flac", "A/D:/b.flac", "A/song.flac:hidden"):
+        with pytest.raises(LibraryPathError):
+            lib.resolve(path)
+    assert lib.resolve("A/song.flac") == tmp_path / "A" / "song.flac"
