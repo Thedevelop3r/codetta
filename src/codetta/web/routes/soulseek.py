@@ -171,7 +171,7 @@ def register(app, shared) -> None:
         if not rels:
             return
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        moves = [Move(r, f"{DELETED}/{stamp}/{r.lstrip('@')}", "move") for r in rels]
+        moves = [Move(r, f"{DELETED}/{stamp}/{r}", "move") for r in rels]
         run_moves(moves, "delete", message, [{"key": "location", "old": rels[0].rsplit("/", 1)[0], "new": "(recently deleted)"}])
 
     def sk_clear_leftovers(job) -> None:

@@ -14,6 +14,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: the settings backup made before an upgrade copied the picture caches**: up to 200 MB of cover thumbnails and thousands of artist pictures, in each of the three backups kept, which made that first start slow on a Raspberry Pi. Backups now leave them out; they're made again when needed.
 - **Fix: Save covers as files with Replace left the old cover behind** when the new one had a different type: replacing `cover.jpg` with a PNG cover wrote `cover.png` next to it, and players that look for `cover.jpg` first kept showing the old picture. The old file is now taken away too, and Undo puts it back.
 - **Fix: a playlist change that failed half-way (on a full disk, say) could empty the playlist**, or rename it without its new songs. Each playlist change is now saved all at once or not at all.
+- **Fix: putting back a deleted library folder called `inbox` sent it to the downloads folder** instead, when a separate inbox folder is set up. Files from the inbox folder are now kept in Recently deleted under `@inbox`, so each goes back exactly where it came from. (Downloads cleared before this version go back to a library folder called `inbox`.)
 
 ## 0.16.1 (2026-11-29)
 
