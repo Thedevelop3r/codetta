@@ -24,6 +24,8 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: a pattern in Tags from file names could keep the server busy for hours.** Two tags with nothing between them (`{title}{skip}…`) made Codetta try every way of splitting each name; each extra tag multiplied the time, and the preview runs while you type. Such patterns are now refused with a note to put a space or a dash between the tags (a number then a tag, like `{track}{title}`, still works), and a pattern can hold at most 12 tags.
 - **Fix: one song with an odd character in its tags could stop music apps listing an album, a search or the lyrics.** Old or badly made files sometimes hold control characters (a bell, a form feed) that XML doesn't allow at all, so apps reading Codetta's XML couldn't read any of that answer. They're now left out.
 - **Fix: some error messages showed where files sit on the server's disk** (`/music/Artist/song.flac`), for a file that's missing or can't be read, instead of the name you see in Codetta (`Artist/song.flac`).
+- **Fix: filing an album from the Inbox (or a Soulseek download) after reviewing its match wrote the tags a second time, with the default choices**, undoing what you'd picked in the review (fields left out, "only fill empty tags", a file left alone), and adding a second entry to Activity. It now files the album with the tags exactly as the review wrote them.
+- **Fix: filing after a review failed for a Deezer, iTunes or Discogs match**, with "That isn't a MusicBrainz release", after the tags had already been written, so the album stayed in the Inbox.
 
 ## 0.16.1 (2026-11-29)
 

@@ -75,6 +75,16 @@ def catalog_raw_ok(release_id: str) -> bool:
     return raw.isdigit() or (source == "discogs" and raw[:1] == "m" and raw[1:].isdigit())
 
 
+def release_id_from(text: str) -> str | None:
+    """A release to file with: a MusicBrainz ID or link, or a Deezer / iTunes / Discogs one
+    ("deezer:302127"), as the review dialog hands them over. None if it's neither."""
+    from codetta.core.musicbrainz import parse_release_id
+    text = (text or "").strip()
+    if is_catalog_id(text) and catalog_raw_ok(text):
+        return text
+    return parse_release_id(text)
+
+
 class Catalogs:
     def __init__(self, fetch: Fetcher, enabled: Callable[[str], bool],
                  country: Callable[[], str] | None = None, discogs: discogs_mod.Fetch | None = None,

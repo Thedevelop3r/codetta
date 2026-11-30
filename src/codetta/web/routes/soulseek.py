@@ -14,7 +14,7 @@ from codetta.core.library import is_special
 from codetta.core.inbox import FILED, MATCHING, WAITING
 from codetta.core.inbox import signature as inbox_signature
 from codetta.core.library import DELETED, LibraryPathError
-from codetta.core.musicbrainz import parse_release_id
+from codetta.core.catalogs import release_id_from
 from codetta.core.organize import Move
 from codetta.core.slskd import (
     ARRIVED as SK_ARRIVED,
@@ -370,10 +370,11 @@ def register(app, shared) -> None:
             raise HTTPException(409, "This download isn't in the inbox (yet).")
         release = None
         if body and body.release:
-            release = parse_release_id(body.release)
+            release = release_id_from(body.release)
             if not release:
                 raise HTTPException(422, "That isn't a MusicBrainz release.")
-        result = inbox_file(job.inbox_key, release, (body.recordings if body else None) or None)
+        result = inbox_file(job.inbox_key, release, (body.recordings if body else None) or None,
+                            tagged=bool(body and body.tagged))
         return {**result, **soulseek_out()}
 
     @app.post("/api/slskd/jobs/{job_id}/cancel")

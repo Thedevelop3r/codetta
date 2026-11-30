@@ -103,7 +103,7 @@ function reviewInboxGroup(g) {
   closeDialog($("#inbox-dialog"));
   openMusicBrainzFor({ body: { paths: g.paths }, label: `“${g.title || g.key.split("/").pop()}”` }, {
     release: g.release?.id, recordings: g.recordings,
-    onWritten: (release) => inboxAction("/api/inbox/accept", { key: g.key, release }, (res) => {
+    onWritten: (release) => inboxAction("/api/inbox/accept", { key: g.key, release, tagged: true }, (res) => {
       toast(res.moved_to ? `Filed in ${res.moved_to}` : "Tagged", res.status === "filed" ? "success" : "error");
     }),
   });

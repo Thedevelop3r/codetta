@@ -523,7 +523,7 @@ function skReviewTags(j) {
   closeDialog($("#soulseek-dialog"));
   openMusicBrainzFor({ body: { paths: g.paths }, label: `“${g.title || j.query}”` }, {
     release: g.release?.id, recordings: g.recordings,
-    onWritten: (release) => skAction("POST", `/api/slskd/jobs/${j.id}/import`, { release }, skFiled),
+    onWritten: (release) => skAction("POST", `/api/slskd/jobs/${j.id}/import`, { release, tagged: true }, skFiled),
   });
 }
 

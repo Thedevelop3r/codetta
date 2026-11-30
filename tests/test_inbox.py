@@ -117,6 +117,31 @@ def test_match_and_file(make_client, music):
     assert settle(c)["groups"][0]["status"] == "filed"  # remembered after it left the inbox
 
 
+def test_filing_after_a_review_keeps_the_choices_made_there(make_client, music):
+    c = make_client()
+    c.put("/api/inbox/settings", json={"folder": "Downloads", "organize": False})
+    g = settle(c)["groups"][0]
+    paths = [f"{ALBUM_DIR}/{n}" for n in ("01.flac", "02.mp3", "03.m4a")]
+    c.patch("/api/tracks", json={"paths": paths[:1], "changes": {"title": "My own title"}})
+    # In review: only the MusicBrainz IDs, the titles left as they are.
+    applied = c.post("/api/musicbrainz/apply", json={"paths": paths, "release": REL, "fields": ["musicbrainz_albumid"],
+                                                      "cover": "none"}).json()
+    assert applied["failed"] == 0
+    res = c.post("/api/inbox/accept", json={"key": g["key"], "release": REL, "tagged": True}).json()
+    assert res["status"] == "filed"
+    tags = c.get("/api/track", params={"path": paths[0]}).json()["tags"]
+    assert tags["musicbrainz_albumid"] == [REL] and tags["title"] == ["My own title"]  # was rewritten with every default
+    assert [e["kind"] for e in c.get("/api/activity").json()].count("musicbrainz") == 1  # one change, one undo
+
+
+def test_filing_after_a_review_takes_a_deezer_or_itunes_release(make_client, music):
+    c = make_client()
+    c.put("/api/inbox/settings", json={"folder": "Downloads", "organize": False})
+    g = settle(c)["groups"][0]
+    res = c.post("/api/inbox/accept", json={"key": g["key"], "release": "deezer:302127", "tagged": True})
+    assert res.status_code == 200 and res.json()["status"] == "filed"  # was a 422, after the tags were written
+
+
 def test_auto_files_confident_matches(make_client, music):
     c = make_client()
     c.put("/api/inbox/settings", json={"folder": "Downloads", "auto": True})
