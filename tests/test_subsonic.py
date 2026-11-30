@@ -179,6 +179,19 @@ def test_login_rules_and_xml_escaping():
     assert ET.fromstring(xml).find("{http://subsonic.org/restapi}song").get("title") == 'A & "B" <C>'
 
 
+def test_xml_stays_readable_with_control_characters_in_tags():
+    # Old or badly tagged files carry them (a bell, a form feed). XML allows none, so one such
+    # title made a whole album list or search result unreadable for every app using XML.
+    body = {"status": "ok", "song": [{"title": "Bad\x07Title", "artist": "Tab\tand\nnewline"}],
+            "lyrics": {"value": "verse\x0cchorus\x1b"}, "genres": ["Rock\x01"]}
+    root = ET.fromstring(to_xml(body))
+    ns = "{http://subsonic.org/restapi}"
+    assert root.find(f"{ns}song").get("title") == "BadTitle"
+    assert root.find(f"{ns}song").get("artist") == "Tab\tand\nnewline"  # allowed in XML: kept
+    assert root.find(f"{ns}lyrics").text == "versechorus"
+    assert root.find(f"{ns}genres").text == "Rock"
+
+
 # --- 0.13: the full integration ------------------------------------------------------------------
 
 def j(cl, method, pw, **extra):

@@ -22,6 +22,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Security: `CODETTA_ALLOWED_HOSTS` could be got round by the DNS-rebinding attack it's there to block.** The page doing it could add an `X-Forwarded-Host` header naming an allowed host, and get through to a fresh install's setup screen (or to everything, with sign-in turned off). That header now only counts when it comes through a reverse proxy.
 - **Fix: changing only the case of a folder's name (`album` to `Album`) could leave files in a hidden-away `….codetta-rename` folder** if the second step failed, with nothing in Activity to say where they were. They're now listed in Activity, and Undo puts them back.
 - **Fix: a pattern in Tags from file names could keep the server busy for hours.** Two tags with nothing between them (`{title}{skip}…`) made Codetta try every way of splitting each name; each extra tag multiplied the time, and the preview runs while you type. Such patterns are now refused with a note to put a space or a dash between the tags (a number then a tag, like `{track}{title}`, still works), and a pattern can hold at most 12 tags.
+- **Fix: one song with an odd character in its tags could stop music apps listing an album, a search or the lyrics.** Old or badly made files sometimes hold control characters (a bell, a form feed) that XML doesn't allow at all, so apps reading Codetta's XML couldn't read any of that answer. They're now left out.
 
 ## 0.16.1 (2026-11-29)
 
