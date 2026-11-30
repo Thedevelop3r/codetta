@@ -177,6 +177,19 @@ def test_activity_log_skips_corrupt_lines_and_trims(tmp_path):
     assert len(file.read_text().splitlines()) == 3  # rewritten smaller
 
 
+def test_activity_log_keeps_the_first_entry_after_a_crash_mid_line(tmp_path):
+    file = tmp_path / "activity.jsonl"
+    ActivityLog(file).add("edit", "before the crash")
+    with open(file, "a") as f:
+        f.write('{"id": 2, "kind": "ed')  # the power went while this line was being written
+    log = ActivityLog(file)
+    log.add("edit", "after the restart", undo={"type": "tags", "files": {}})
+    # Appended straight after the broken line, it was part of that line, so the next restart lost it.
+    reloaded = ActivityLog(file)
+    assert [e["message"] for e in reloaded.recent()] == ["after the restart", "before the crash"]
+    assert reloaded.recent()[0]["can_undo"]
+
+
 def test_activity_log_without_file():
     log = ActivityLog(None)
     log.add("edit", "in memory only")

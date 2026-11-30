@@ -10,6 +10,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: a move or an import could replace a file that appeared at the last moment**, on disks without hard links (exFAT, some network shares) and when moving between disks (the Inbox's downloads folder, say). Codetta now claims the new name before it moves anything there, so a move or import never replaces another file.
 - **Fix: undoing an export of covers stopped half-way** when the copy of an old cover kept for Undo was missing, with an error and no record of the covers it had already put back. It now carries on with the others and says which one it couldn't restore.
 - **Fix: a cover file put back by Undo (or Redo) could only be read by Codetta**, so Jellyfin, Plex or a file manager no longer saw it. It's readable by everyone again, like when Codetta first wrote it.
+- **Fix: after a crash, the next change could vanish from Activity** (and with it its Undo) at the following restart: it was written onto the end of the line the crash cut short. It now starts on a line of its own.
 
 ## 0.16.1 (2026-11-29)
 
