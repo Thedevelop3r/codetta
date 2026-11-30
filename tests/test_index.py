@@ -147,6 +147,21 @@ def test_mark_dirty_refreshes_before_the_next_search(library, tmp_path):
     assert titles(idx.search(parse_query("genre: pop"))[0]) == ["Pray You Catch Me"]
 
 
+def test_files_that_arent_music_never_join_the_index_when_marked(library, tmp_path):
+    root, _, engine = library
+    idx = make_index(root, tmp_path, engine)
+    idx.scan()
+    folder = root / "Beyoncé" / "Lemonade"
+    (folder / "cover.jpg").write_bytes(b"jpeg")
+    (folder / "cover.lrc").write_text("[00:01.00]words")
+    # A folder rename or an undo marks everything it moved, the cover and lyrics included.
+    idx.mark_dirty(["Beyoncé/Lemonade/cover.jpg", "Beyoncé/Lemonade/cover.lrc",
+                    "Beyoncé/Lemonade/01 - Pray You Catch Me.flac"])
+    tracks, _ = idx.search(parse_query("cover"))
+    assert tracks == []  # they were listed as songs that can't be read
+    assert titles(idx.search(parse_query("pray"))[0]) == ["Pray You Catch Me"]
+
+
 def test_index_survives_restart_and_only_rereads_changed_files(library, tmp_path):
     root, _, engine = library
     make_index(root, tmp_path, engine).scan()

@@ -40,7 +40,7 @@ import unicodedata
 import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from codetta.core.library import is_skipped
 from codetta.core.engine import SUPPORTED_EXTENSIONS
@@ -540,9 +540,12 @@ class LibraryIndex:
             self._scanning = False
 
     def mark_dirty(self, rels: Iterable[str]) -> None:
-        """Files Codetta just changed: re-read them before the next search."""
+        """Files Codetta just changed: re-read them before the next search. Only music counts,
+        like in a full scan: a moved folder's cover.jpg or .lrc isn't a song that can't be read."""
+        songs = [r for r in rels if PurePosixPath(r).suffix.lower() in SUPPORTED_EXTENSIONS
+                 and not any(is_skipped(part) for part in r.split("/"))]
         with self._dirty_lock:
-            self._dirty.update(rels)
+            self._dirty.update(songs)
         self._wake.set()
 
     def _flush_dirty(self) -> None:
