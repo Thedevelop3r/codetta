@@ -8,6 +8,8 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: every other settings file is saved the same safe way now**, from connections and the Inbox to presets, the activity log and listens waiting for ListenBrainz. A save that fails (say, on a full disk) no longer leaves `.notifications-…`, `.onboarding-…` and similar leftovers in the config folder, and the album art kept for Undo can no longer be left empty by a power cut. The cover and artist-picture caches skip the disk sync, so browsing stays as fast as before.
 - **Fix: two saves of the same song could run at once** after more than 5,000 files had been edited since Codetta started: tidying up the list of per-file locks could drop a lock another save was about to take. Locks now go away by themselves only when nothing uses them.
 - **Fix: a move or an import could replace a file that appeared at the last moment**, on disks without hard links (exFAT, some network shares) and when moving between disks (the Inbox's downloads folder, say). Codetta now claims the new name before it moves anything there, so a move or import never replaces another file.
+- **Fix: undoing an export of covers stopped half-way** when the copy of an old cover kept for Undo was missing, with an error and no record of the covers it had already put back. It now carries on with the others and says which one it couldn't restore.
+- **Fix: a cover file put back by Undo (or Redo) could only be read by Codetta**, so Jellyfin, Plex or a file manager no longer saw it. It's readable by everyone again, like when Codetta first wrote it.
 
 ## 0.16.1 (2026-11-29)
 

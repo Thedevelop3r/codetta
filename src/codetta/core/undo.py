@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import hashlib
 import os
-import tempfile
 from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -219,20 +218,15 @@ def _undo_files(resolve: Callable[[str], Path], art: ArtStore, record: dict) -> 
             if before is None:
                 target.unlink()
             else:
-                data = art.load(before)
-                if data is None:
+                try:
+                    data = art.load(before)
+                except MetadataError:
                     outcome.results.append(UndoResult(rel, ok=False, error="The saved copy of this file is gone"))
                     continue
-                fd, tmp = tempfile.mkstemp(prefix=".codetta-", dir=target.parent)
-                try:
-                    with os.fdopen(fd, "wb") as f:
-                        f.write(data)
-                        f.flush()
-                        os.fsync(f.fileno())
-                    os.replace(tmp, target)
-                except BaseException:
-                    Path(tmp).unlink(missing_ok=True)
-                    raise
+                atomic_write(target, data)
+                # Readable by everyone, like the file Codetta first wrote (a cover.jpg that only
+                # Codetta can read is no use to Jellyfin, Plex or a file manager).
+                os.chmod(target, 0o644)
             reverse[rel] = {"before": change.get("after"), "after": before}
             outcome.results.append(UndoResult(rel, ok=True))
         except OSError as exc:
