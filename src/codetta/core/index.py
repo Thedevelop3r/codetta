@@ -338,6 +338,7 @@ class LibraryIndex:
         self._thread: threading.Thread | None = None
         self._scanning = False
         self._seen = 0
+        self._unsure: list[str] = []  # what the current scan couldn't read
         self._ready = False
         self._last_scan = 0.0  # monotonic time the last full scan finished
         self._scan_requested = True  # scan once at startup
@@ -445,7 +446,8 @@ class LibraryIndex:
     # -- scanning ----------------------------------------------------------------------------------
 
     def _walk(self) -> Iterable[tuple[str, os.stat_result]]:
-        """Every audio file under the root (following folder links, once each)."""
+        """Every audio file under the root (following folder links, once each). Folders and
+        entries that can't be read right now go in self._unsure: not seen isn't gone."""
         seen_dirs: set[tuple[int, int]] = set()
         stack = [""]
         while stack and not self._stop.is_set():
@@ -458,7 +460,10 @@ class LibraryIndex:
                 seen_dirs.add((st.st_dev, st.st_ino))
                 with os.scandir(folder) as entries:
                     items = list(entries)
+            except FileNotFoundError:
+                continue  # deleted while scanning: its files are gone
             except OSError:
+                self._unsure.append(rel_dir)  # no permission, a share that dropped out for a moment
                 continue
             for entry in items:
                 if is_skipped(entry.name) or not _is_valid_text(entry.name):
@@ -469,14 +474,17 @@ class LibraryIndex:
                         stack.append(rel)
                     elif entry.is_file() and Path(entry.name).suffix.lower() in SUPPORTED_EXTENSIONS:
                         yield rel, entry.stat()
+                except FileNotFoundError:
+                    continue
                 except OSError:
+                    self._unsure.append(rel)
                     continue
 
     def scan(self) -> None:
         """Bring the index up to date with the files on disk."""
         if not self.root.is_dir():
             return
-        self._scanning, self._seen = True, 0
+        self._scanning, self._seen, self._unsure = True, 0, []
         started = time.monotonic()
         pool = None
         try:
@@ -524,7 +532,8 @@ class LibraryIndex:
                 self._store(batch)
                 changed += len(batch)
             if not self._stop.is_set():
-                gone = set(known) - present
+                gone = {p for p in set(known) - present
+                        if not any(u == "" or p == u or p.startswith(u + "/") for u in self._unsure)}
                 self._remove(gone)
                 self._ready = True
                 self._last_scan = time.monotonic()

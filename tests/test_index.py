@@ -188,6 +188,28 @@ def test_unreadable_files_are_indexed_with_an_error(library, tmp_path):
     assert len(tracks) == 1 and tracks[0]["error"]
 
 
+def test_a_folder_that_cant_be_read_for_a_moment_keeps_its_songs(library, tmp_path, monkeypatch):
+    import os
+    root, _, engine = library
+    idx = make_index(root, tmp_path, engine)
+    idx.scan()
+    assert idx.search(parse_query("artist: drake"))[1] == 2
+    real = os.scandir
+
+    def flaky(path="."):  # the share holding Drake's albums drops out during the next scan
+        if os.path.basename(os.fspath(path)) == "Drake":
+            raise PermissionError(13, "Permission denied")
+        return real(path)
+
+    monkeypatch.setattr(os, "scandir", flaky)
+    idx.scan()
+    assert idx.search(parse_query("artist: drake"))[1] == 2  # they were all taken out of the index
+    monkeypatch.setattr(os, "scandir", real)
+    (root / "Drake").rename(tmp_path / "moved away")  # really gone: then they go
+    idx.scan()
+    assert idx.search(parse_query("artist: drake"))[1] == 0
+
+
 def test_folder_link_loops_dont_hang_the_scan(library, tmp_path):
     root, _, engine = library
     os.symlink(root, root / "Drake" / "loop")

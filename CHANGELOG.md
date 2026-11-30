@@ -33,6 +33,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: one listen ListenBrainz refused could take up to a hundred others with it.** Listens kept while ListenBrainz was unreachable are sent later in batches; when it refused a batch over a single malformed listen, the whole batch was dropped. Such a batch is now sent again one listen at a time, so only the bad one is left out.
 - **Fix: a Discogs token that Discogs stopped accepting broke matching.** Searching for a match, applying a cover and finding an album's other sources ended in a server error, and Deezer's and iTunes' results were lost with it. Discogs is now skipped like any source that's unavailable, and searching Discogs on its own still says the token was turned down.
 - **Fix: after renaming a folder or undoing a move, its cover and lyrics files showed up in search as songs that couldn't be read.** Only music files are added to the search index now, as in a full scan.
+- **Fix: a folder that couldn't be read for a moment during a library scan disappeared from search**, for example on a network share that dropped out or after a permission change. Its songs now stay in the index until a scan can look at the folder again; a folder that's really gone is still removed.
 
 ## 0.16.1 (2026-11-29)
 
