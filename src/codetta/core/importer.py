@@ -14,6 +14,7 @@ import re
 import secrets
 from pathlib import Path
 
+from codetta.core.atomicwrite import rename_no_replace
 from codetta.core.engine import SUPPORTED_EXTENSIONS
 from codetta.core.organize import MAX_COMPONENT_BYTES, safe_name
 
@@ -56,17 +57,16 @@ def free_name(folder: Path, name: str) -> Path:
 
 
 def _place(tmp: Path, target_dir: Path, name: str) -> Path:
-    """Give a finished temporary file its real name, never replacing anything."""
-    target = free_name(target_dir, name)
-    try:
-        os.link(tmp, target)  # fails rather than replacing a file that appeared meanwhile
-        tmp.unlink()
-    except FileExistsError:
+    """Give a finished temporary file its real name, never replacing anything: a file that takes
+    the free name a moment before (another upload, a download) makes it try the next one."""
+    for _ in range(100):
         target = free_name(target_dir, name)
-        os.rename(tmp, target)
-    except OSError:  # no hard links on this filesystem (exFAT, some network shares)
-        os.rename(tmp, target)
-    return target
+        try:
+            rename_no_replace(tmp, target)
+            return target
+        except FileExistsError:
+            continue
+    raise ImportError_("Couldn't find a free name for that file")
 
 
 def _too_big(limit: int) -> ImportError_:

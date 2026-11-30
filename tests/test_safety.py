@@ -755,3 +755,86 @@ def test_a_file_keeps_one_lock_while_thousands_of_others_are_edited():
     # The old clean-up (past 5,000 locks) dropped every lock not held at that instant, so a second
     # save of the same file got a new lock and both wrote at once.
     assert file_lock(Path("/music/a.flac")) is first
+
+
+# --- Moves and imports never replace a file, even without hard links ---------------------------
+
+
+def _no_hard_links(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise PermissionError(1, "Operation not permitted")  # exFAT, some network shares
+
+    monkeypatch.setattr(os, "link", refuse)
+
+
+def test_rename_no_replace_never_replaces(tmp_path, monkeypatch):
+    from codetta.core.atomicwrite import rename_no_replace
+    _no_hard_links(monkeypatch)
+    (tmp_path / "new").write_bytes(b"new")
+    (tmp_path / "taken").write_bytes(b"someone else's")
+    with pytest.raises(FileExistsError):
+        rename_no_replace(tmp_path / "new", tmp_path / "taken")
+    assert (tmp_path / "taken").read_bytes() == b"someone else's"
+    assert (tmp_path / "new").read_bytes() == b"new"
+    rename_no_replace(tmp_path / "new", tmp_path / "free")
+    assert (tmp_path / "free").read_bytes() == b"new" and not (tmp_path / "new").exists()
+
+
+def test_a_move_without_hard_links_never_replaces_a_file_that_appears(tmp_path, monkeypatch):
+    from codetta.core.organize import Move, apply_moves
+    _no_hard_links(monkeypatch)
+    (tmp_path / "a").mkdir()
+    (tmp_path / "a" / "song.flac").write_bytes(b"mine")
+    target = tmp_path / "b" / "song.flac"
+    real_mkdir = Path.mkdir
+
+    def mkdir_then_race(self, *args, **kwargs):
+        real_mkdir(self, *args, **kwargs)
+        if self == target.parent and not target.exists():
+            target.write_bytes(b"someone else's")
+
+    monkeypatch.setattr(Path, "mkdir", mkdir_then_race)
+    (r,) = apply_moves(tmp_path, [Move("a/song.flac", "b/song.flac", "move")])
+    assert not r.ok and "already has that name" in r.error
+    assert target.read_bytes() == b"someone else's"
+    assert (tmp_path / "a" / "song.flac").read_bytes() == b"mine"
+
+
+def test_a_move_across_disks_never_replaces_a_file_that_appears(tmp_path, monkeypatch):
+    import codetta.core.organize as organize
+    a = tmp_path / "from" / "song.flac"
+    a.parent.mkdir()
+    a.write_bytes(b"mine")
+    b = tmp_path / "to" / "song.flac"
+    b.parent.mkdir()
+    real_copy = organize.shutil.copy2
+
+    def copy_then_race(src, dst, **kwargs):  # the copy takes a while; a download lands meanwhile
+        real_copy(src, dst, **kwargs)
+        b.write_bytes(b"someone else's")
+
+    monkeypatch.setattr(organize.shutil, "copy2", copy_then_race)
+    with pytest.raises(FileExistsError):
+        organize._copy_then_remove(a, b)
+    assert b.read_bytes() == b"someone else's" and a.read_bytes() == b"mine"
+    assert not [p for p in b.parent.iterdir() if p.name.startswith(".codetta-move-")]
+
+
+@pytest.mark.parametrize("hard_links", [True, False])
+def test_an_import_never_replaces_a_file_that_appears(tmp_path, monkeypatch, hard_links):
+    import codetta.core.importer as importer
+    if not hard_links:
+        _no_hard_links(monkeypatch)
+    (tmp_path / "song.flac").write_bytes(b"someone else's")
+    real_free = importer.free_name
+    calls = []
+
+    def stale_free_name(folder, name):  # the name looked free a moment ago
+        calls.append(name)
+        return folder / name if len(calls) == 1 else real_free(folder, name)
+
+    monkeypatch.setattr(importer, "free_name", stale_free_name)
+    target = importer.receive(tmp_path, ["song.flac"], [b"new upload"])
+    assert (tmp_path / "song.flac").read_bytes() == b"someone else's"
+    assert target.name == "song (2).flac" and target.read_bytes() == b"new upload"
+    assert not [p for p in tmp_path.iterdir() if p.name.startswith(".codetta-import-")]

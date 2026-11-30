@@ -7,6 +7,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: a power cut right after saving could wipe the account**, on some disks (like ext4 with default settings), and reopen the first-run setup screen. The account and sign-ins files are now forced to disk before they replace the old ones, so a save either happens in full or not at all.
 - **Fix: every other settings file is saved the same safe way now**, from connections and the Inbox to presets, the activity log and listens waiting for ListenBrainz. A save that fails (say, on a full disk) no longer leaves `.notifications-…`, `.onboarding-…` and similar leftovers in the config folder, and the album art kept for Undo can no longer be left empty by a power cut. The cover and artist-picture caches skip the disk sync, so browsing stays as fast as before.
 - **Fix: two saves of the same song could run at once** after more than 5,000 files had been edited since Codetta started: tidying up the list of per-file locks could drop a lock another save was about to take. Locks now go away by themselves only when nothing uses them.
+- **Fix: a move or an import could replace a file that appeared at the last moment**, on disks without hard links (exFAT, some network shares) and when moving between disks (the Inbox's downloads folder, say). Codetta now claims the new name before it moves anything there, so a move or import never replaces another file.
 
 ## 0.16.1 (2026-11-29)
 
