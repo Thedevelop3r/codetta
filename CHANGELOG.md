@@ -16,6 +16,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: a playlist change that failed half-way (on a full disk, say) could empty the playlist**, or rename it without its new songs. Each playlist change is now saved all at once or not at all.
 - **Fix: putting back a deleted library folder called `inbox` sent it to the downloads folder** instead, when a separate inbox folder is set up. Files from the inbox folder are now kept in Recently deleted under `@inbox`, so each goes back exactly where it came from. (Downloads cleared before this version go back to a library folder called `inbox`.)
 - **Fix: an album downloaded again after it was filed sat in the Inbox as "Filed"** and was never matched or filed, because it had the same folder name as the first time. It's now treated as a new album.
+- **Security: a password guesser on IPv6 could get round the sign-in limit** by using a new address every few tries (each home or server has billions of them), on the Codetta sign-in and on music apps' Subsonic sign-in. Failed sign-ins from IPv6 now count per network (/64), as one household.
 
 ## 0.16.1 (2026-11-29)
 

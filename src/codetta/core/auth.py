@@ -17,6 +17,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
@@ -305,9 +306,27 @@ class SessionStore:
 # --- Rate limiting -------------------------------------------------------------------------------
 
 
+def address_group(host: str) -> str:
+    """The key failed sign-ins are counted under: the address itself, or for IPv6 its /64.
+
+    One home or server gets a whole /64 (2^64 addresses), so counting each IPv6 address on its
+    own let a guesser use a fresh address for every few tries and never be slowed down, and push
+    everyone else out of the limiter's memory along the way."""
+    try:
+        ip = ipaddress.ip_address(host.split("%", 1)[0])
+    except ValueError:
+        return host  # "unknown", a test client's name
+    if ip.version == 4:
+        return str(ip)
+    if ip.ipv4_mapped is not None:  # "::ffff:10.0.0.1" is the IPv4 address 10.0.0.1
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.IPv6Network((ip, 64), strict=False))
+
+
 class LoginRateLimiter:
     """Slow down password guessing: after ``free`` failures in ``window`` seconds
     from one address, lock it out for 30 s, doubling per extra failure (max 15 min).
+    IPv6 addresses count per /64 network (see ``address_group``).
 
     Memory is bounded: at most ``MAX_TRACKED`` addresses are remembered; the
     least recently failing one is forgotten first (O(1)).
@@ -334,7 +353,7 @@ class LoginRateLimiter:
 
     def retry_after(self, key: str) -> int:
         """Seconds until ``key`` may try again (0 = allowed now)."""
-        now = time.time()
+        now, key = time.time(), address_group(key)
         with self._lock:
             fails = self._recent(key, now)
             if len(fails) < self.free:
@@ -344,7 +363,7 @@ class LoginRateLimiter:
             return int(remaining) + 1 if remaining > 0 else 0
 
     def failed(self, key: str) -> None:
-        now = time.time()
+        now, key = time.time(), address_group(key)
         with self._lock:
             fails = self._recent(key, now)
             fails.append(now)
@@ -355,4 +374,4 @@ class LoginRateLimiter:
 
     def succeeded(self, key: str) -> None:
         with self._lock:
-            self._failures.pop(key, None)
+            self._failures.pop(address_group(key), None)

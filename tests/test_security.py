@@ -189,6 +189,27 @@ def test_rate_limiter_memory_is_bounded():
     assert len(limiter._failures) <= 100
 
 
+def test_a_guesser_cant_dodge_the_limit_with_fresh_ipv6_addresses():
+    limiter = LoginRateLimiter()
+    for i in range(20):  # one home or server has 2^64 addresses to pick from
+        limiter.failed(f"2001:db8:1:2::{i:x}")
+    assert limiter.retry_after("2001:db8:1:2:ffff::1") > 0  # every address of that /64 waits
+    assert limiter.retry_after("2001:db8:1:3::1") == 0  # the next network along doesn't
+    assert limiter.retry_after("10.0.0.1") == 0 and limiter.retry_after("::ffff:10.0.0.1") == 0
+    for i in range(5):
+        limiter.failed("::ffff:10.0.0.1")  # IPv4 written the IPv6 way is still that one IPv4 address
+    assert limiter.retry_after("10.0.0.1") > 0 and limiter.retry_after("10.0.0.2") == 0
+
+
+def test_a_guesser_with_fresh_ipv6_addresses_is_locked_out_of_sign_in(music, tmp_path):
+    app = create_app(Settings(music_dir=music, config_dir=tmp_path / "config", username="alex", password="correct horse 1"))
+    codes = []
+    for i in range(8):
+        with TestClient(app, client=(f"2001:db8::{i + 1:x}", 50000)) as c:
+            codes.append(c.post("/api/auth/login", json={"username": "alex", "password": "wrong"}).status_code)
+    assert codes[:5] == [401] * 5 and 429 in codes[5:]
+
+
 # --- 8. Optional allowed hosts (DNS rebinding) ------------------------------------------------------------
 
 
