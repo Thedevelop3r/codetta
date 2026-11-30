@@ -460,8 +460,12 @@ def register(app, shared) -> None:
             raise HTTPException(409, "It's being matched or filed right now. Try again in a moment.")
         base = inbox.settings.folder
         if g.key != base and g.key.startswith(base + "/"):
+            # Its folder with everything in it (disc folders, the cover, the .cue), except folders
+            # that are inbox items of their own ("Artist/" with a stray track, "Artist/Album/").
+            others = {k for k in inbox.groups if k.startswith(g.key + "/")}
             rels = []
-            for dirpath, _, names in os.walk(library.resolve(g.key)):
+            for dirpath, dirs, names in os.walk(library.resolve(g.key)):
+                dirs[:] = [d for d in dirs if library.relative(Path(dirpath) / d) not in others]
                 rels += [library.relative(Path(dirpath) / n) for n in names]
         else:
             rels = [p for p in g.paths if p.startswith(base + "/")]

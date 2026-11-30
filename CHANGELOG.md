@@ -29,6 +29,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Security: on Windows, a request could reach files outside the music folder on another drive.** A path like `D:/folder/song.flac` passed the checks and was joined into `D:folder\song.flac`: it could be played, have its lyrics read, or (with ReplayGain) have its tags written. Codetta for Windows now refuses any path with a `:` in it, which is never part of a real file name there.
 - **Fix: putting files back from Recently deleted could move some without recording it**, and then fail with a server error, when the batch also held files from an inbox folder that's no longer set up. Each file that can't go back is now reported on its own, and the rest are logged in Activity (and can be undone) as usual.
 - **Fix: Organize could rename files Lidarr names while Lidarr couldn't be reached.** A check that failed (Lidarr restarting, the network) made Codetta forget that Lidarr renames files, until the next hourly check. Codetta now goes by what Lidarr last said in the meantime.
+- **Fix: removing an album from the Inbox also removed any album in a folder inside it**, which the Inbox listed separately. Only the album's own files (its disc folders, cover and so on) go to Recently deleted now.
 
 ## 0.16.1 (2026-11-29)
 

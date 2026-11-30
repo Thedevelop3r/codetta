@@ -390,6 +390,22 @@ def test_remove_from_the_inbox_sends_files_to_recently_deleted(make_client, musi
     assert entry["kind"] == "delete" and entry["can_undo"]
 
 
+def test_removing_an_inbox_item_leaves_the_album_in_its_folder_alone(make_client, music):
+    nested = music / ALBUM_DIR / "Bonus Album"  # another album inside this one's folder: its own inbox item
+    nested.mkdir()
+    shutil.copy2(FIXTURES_DIR / "sample.flac", nested / "01.flac")
+    (music / ALBUM_DIR / "CD2").mkdir()  # a disc folder is part of its album, and goes with it
+    shutil.copy2(FIXTURES_DIR / "sample.flac", music / ALBUM_DIR / "CD2" / "01.flac")
+    c = make_client(online=False)
+    c.put("/api/inbox/settings", json={"folder": "Downloads"})
+    keys = {g["key"] for g in settle(c)["groups"]}
+    assert keys == {ALBUM_DIR, f"{ALBUM_DIR}/Bonus Album"}
+    res = c.post("/api/inbox/remove", json={"key": ALBUM_DIR}).json()
+    assert (nested / "01.flac").exists()  # it went to Recently deleted too
+    assert not (music / ALBUM_DIR / "01.flac").exists() and not (music / ALBUM_DIR / "CD2").exists()
+    assert [g["key"] for g in res["groups"]] == [f"{ALBUM_DIR}/Bonus Album"]
+
+
 def test_an_album_you_already_have_is_labelled(make_client, music):
     shutil.copytree(music / ALBUM_DIR, music / "Library" / "Have it")
     c = make_client(online=False)
