@@ -1,6 +1,7 @@
 """Plugins, actions, find & replace and renaming folders."""
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import tempfile
@@ -506,8 +507,16 @@ def register(app, shared) -> None:
             first = apply_moves(library.resolve, [Move(m.src, tmp + m.src[len(folder):], "move") for m in moves])
             moves = [Move(tmp + m.src[len(folder):], m.dst, "move") for m in moves]
             results = apply_moves(library.resolve, moves)
-            pairs = [(a, d) for r1, r2 in zip(first, results) if r1.ok and r2.ok
-                     for (a, _), (_, d) in zip(r1.moved, r2.moved)]
+            pairs = []
+            for r1, r2 in zip(first, results):
+                if r1.ok and r2.ok:
+                    pairs += [(a, d) for (a, _), (_, d) in zip(r1.moved, r2.moved)]
+                elif r1.ok:  # stuck at the temporary name: logged, so Activity shows it and Undo puts it back
+                    pairs += r1.moved
+            with contextlib.suppress(LibraryPathError):
+                for dirpath, _, _ in sorted(os.walk(library.resolve(tmp)), key=lambda x: -len(x[0])):
+                    with contextlib.suppress(OSError):
+                        os.rmdir(dirpath)
         else:
             results = apply_moves(library.resolve, moves)
             pairs = [pair for r in results if r.ok for pair in r.moved]

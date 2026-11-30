@@ -650,6 +650,29 @@ def test_rename_folder_case_only(batch_client):
     assert r["path"] == "Artist/ALBUM" and (music / "Artist" / "ALBUM" / "01.flac").exists()
 
 
+def test_a_case_only_rename_that_fails_half_way_can_still_be_undone(batch_client, monkeypatch):
+    import codetta.web.routes.tools as tools
+    from codetta.core.organize import MoveResult
+    c, music = batch_client
+    real, calls = tools.apply_moves, []
+
+    def second_step_fails_for_one_file(resolve, moves):
+        calls.append(moves)
+        if len(calls) == 2:  # from the temporary name to the new one: the disk says no for 01.flac
+            stuck = moves[0]
+            return [MoveResult(stuck.src, stuck.dst, ok=False, error="Input/output error"), *real(resolve, moves[1:])]
+        return real(resolve, moves)
+
+    monkeypatch.setattr(tools, "apply_moves", second_step_fails_for_one_file)
+    r = c.post("/api/folders/rename", json={"path": "Artist/Album", "name": "ALBUM"}).json()
+    assert r["failed"] == 1
+    entry = c.get("/api/activity").json()[0]
+    assert "Artist/ALBUM.codetta-rename/01.flac" in entry["files"]  # Activity says where it is...
+    monkeypatch.setattr(tools, "apply_moves", real)
+    c.post(f"/api/activity/{entry['id']}/undo")
+    assert (music / "Artist" / "Album" / "01.flac").exists()  # ...and Undo puts it back with the others
+
+
 # --- Moving files (Organize, Rename folder, the inbox) ------------------------------------------
 
 

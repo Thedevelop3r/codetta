@@ -20,6 +20,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Security: the API keys for slskd, Lidarr, your music server and AudioMuse could be sent to another server.** If one of those addresses redirected elsewhere (a misconfigured proxy, a server that was taken over), Codetta followed it and sent the key again. It now follows a redirect only within the same server (or from http up to https), and says so in Settings otherwise. The Discogs token is likewise no longer sent on when Discogs redirects to another host.
 - **Security: a picture link could be used to guess the music-app password without limit.** Opening a cover picture's link (which music apps are given, and some share, say in a "now playing" status) wiped the count of wrong passwords, so a guesser could try four, open the picture, and start again. Picture links no longer reset it.
 - **Security: `CODETTA_ALLOWED_HOSTS` could be got round by the DNS-rebinding attack it's there to block.** The page doing it could add an `X-Forwarded-Host` header naming an allowed host, and get through to a fresh install's setup screen (or to everything, with sign-in turned off). That header now only counts when it comes through a reverse proxy.
+- **Fix: changing only the case of a folder's name (`album` to `Album`) could leave files in a hidden-away `….codetta-rename` folder** if the second step failed, with nothing in Activity to say where they were. They're now listed in Activity, and Undo puts them back.
 
 ## 0.16.1 (2026-11-29)
 
