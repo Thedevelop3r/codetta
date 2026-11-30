@@ -70,6 +70,21 @@ def test_an_existing_image_is_kept_unless_replace_and_undo_restores_it(client, l
     assert (lib / "A/Jpeg Album/cover.jpg").read_bytes() == old  # the old one is back, byte for byte
 
 
+def test_replacing_with_a_png_cover_takes_the_old_jpg_away_and_undo_brings_it_back(client, lib):
+    old = b"\xff\xd8\xff old cover"
+    (lib / "A/Png Album/cover.jpg").write_bytes(old)
+    d = client.post("/api/covers/export", json={"folder": "A/Png Album", "replace": True}).json()
+    assert statuses(d)["A/Png Album"] == "replace"
+    r = client.post("/api/covers/export", json={"folder": "A/Png Album", "replace": True, "dry_run": False}).json()
+    assert r["written"] == 1
+    assert (lib / "A/Png Album/cover.png").read_bytes() == PNG
+    assert not (lib / "A/Png Album/cover.jpg").exists()  # left there, players kept showing the old cover
+    entry = client.get("/api/activity").json()[0]
+    assert entry["files"] == ["A/Png Album/cover.png"]
+    client.post(f"/api/activity/{entry['id']}/undo")
+    assert (lib / "A/Png Album/cover.jpg").read_bytes() == old and not (lib / "A/Png Album/cover.png").exists()
+
+
 def test_folder_and_front_names_and_already_done(client, lib):
     client.post("/api/covers/export", json={"folder": "A/Jpeg Album", "name": "folder", "dry_run": False})
     assert (lib / "A/Jpeg Album/folder.jpg").read_bytes() == JPG

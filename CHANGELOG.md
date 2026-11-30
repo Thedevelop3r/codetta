@@ -12,6 +12,7 @@ All notable changes to Codetta. Versions follow [Semantic Versioning](https://se
 - **Fix: a cover file put back by Undo (or Redo) could only be read by Codetta**, so Jellyfin, Plex or a file manager no longer saw it. It's readable by everyone again, like when Codetta first wrote it.
 - **Fix: after a crash, the next change could vanish from Activity** (and with it its Undo) at the following restart: it was written onto the end of the line the crash cut short. It now starts on a line of its own.
 - **Fix: the settings backup made before an upgrade copied the picture caches**: up to 200 MB of cover thumbnails and thousands of artist pictures, in each of the three backups kept, which made that first start slow on a Raspberry Pi. Backups now leave them out; they're made again when needed.
+- **Fix: Save covers as files with Replace left the old cover behind** when the new one had a different type: replacing `cover.jpg` with a PNG cover wrote `cover.png` next to it, and players that look for `cover.jpg` first kept showing the old picture. The old file is now taken away too, and Undo puts it back.
 
 ## 0.16.1 (2026-11-29)
 

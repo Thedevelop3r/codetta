@@ -279,15 +279,18 @@ def register(app, shared) -> None:
             if same and not body.replace:
                 preview.append({**info, "status": "exists", "existing": same[0]})
                 continue
-            status = "replace" if target.exists() else "write"
+            # Replacing cover.jpg with a PNG cover writes cover.png: the old cover.jpg goes (undoably),
+            # or players that find it first would keep showing the old picture.
+            others = [n for n in same if n != name]
+            status = "replace" if target.exists() or others else "write"
             preview.append({**info, "status": status})
-            plan.append((target_rel, target, art.data, rels))
+            plan.append((target_rel, target, art.data, rels, [f"{folder}/{n}" if folder else n for n in others]))
         counts = {s: sum(1 for p in preview if p["status"] == s) for s in ("write", "replace", "exists", "same", "no_cover")}
         out = {"albums": len(albums), "counts": counts, "writing": len(plan), "preview": preview[:300]}
         if body.dry_run or not plan:
             return out
-        undo_files, errors, touched = {}, [], []
-        for target_rel, target, data, rels in plan:
+        undo_files, errors, touched, written = {}, [], [], []
+        for target_rel, target, data, rels, others in plan:
             try:
                 before = art_store.save(target.read_bytes()) if target.is_file() else None
                 fd, tmp = tempfile.mkstemp(prefix=".codetta-", dir=target.parent)
@@ -303,15 +306,23 @@ def register(app, shared) -> None:
                 os.chmod(target, 0o644)
                 undo_files[target_rel] = {"before": before, "after": art_store.save(data)}
                 touched += rels[:1]
+                written.append(target_rel)
+                for other_rel in others:
+                    other = library.resolve(other_rel)
+                    if not other.is_file() or other.samefile(target):  # "Cover.JPG" is cover.jpg on some disks
+                        continue
+                    kept = art_store.save(other.read_bytes())
+                    other.unlink()
+                    undo_files[other_rel] = {"before": kept, "after": None}  # undo puts it back
             except OSError as exc:
                 errors.append({"path": target_rel, "error": exc.strerror or str(exc)})
         if undo_files:
-            n = len(undo_files)
+            n = len(written)
             activity.add("art", ("Exported covers: 1 album" if n == 1 else f"Exported covers: {n} albums"), ok=not errors,
-                         files=list(undo_files), errors=errors[:20], undo={"type": "files", "files": undo_files},
-                         changes=[{"key": "cover", "old": "", "new": rel} for rel in list(undo_files)[:50]])
+                         files=written, errors=errors[:20], undo={"type": "files", "files": undo_files},
+                         changes=[{"key": "cover", "old": "", "new": rel} for rel in written[:50]])
             lib_index.mark_dirty(touched)  # Lidarr and the music server hear about it
-        return {**out, "written": len(undo_files), "failed": len(errors), "errors": errors[:20]}
+        return {**out, "written": len(written), "failed": len(errors), "errors": errors[:20]}
 
     @app.post("/api/tracks/replace")
     def replace_in_tags(body: ReplaceIn) -> dict:
